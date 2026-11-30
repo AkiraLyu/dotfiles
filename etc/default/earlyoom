@@ -1,0 +1,1 @@
+EARLYOOM_ARGS="-r 0 -m 5,2 -s 10,5 --avoid (^|/)(systemd|umbriel|noctalia|pipewire|wireplumber|dbus-broker|scx_loader|scx_lavd|dae|sshd)$ --prefer (^|/)(cc1plus|cc1|clang|rustc|ld|ld\.lld|mold|cargo|cmake|ninja)$"

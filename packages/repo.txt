@@ -1,4 +1,5 @@
 alsa-utils
+ananicy-cpp
 android-tools
 anki
 antigravity
@@ -19,11 +20,13 @@ brightnessctl
 btop
 btrfs-assistant
 btrfs-progs
+cachyos-ananicy-rules
 cachyos-keyring
 cachyos-mirrorlist
 cachyos-v4-mirrorlist
 calibre
 cava
+ccache
 chntpw
 cjson
 clang
@@ -41,6 +44,7 @@ dosbox
 downgrade
 dpkg
 drawio-desktop
+earlyoom
 easyeffects
 efibootmgr
 exfatprogs
@@ -117,6 +121,7 @@ mihomo
 minecraft-launcher
 mission-center
 modprobed-db
+mold
 mpv
 mtpfs
 mupdf-tools
@@ -176,6 +181,7 @@ rust-bindgen
 rustup
 sassc
 sbctl
+sccache
 scrcpy
 scx-manager
 snapper
@@ -187,6 +193,7 @@ syncthing
 tcpdump
 telegram-desktop
 texstudio
+thermald
 thunderbird
 tlp
 tmux

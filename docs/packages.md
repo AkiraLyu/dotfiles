@@ -44,7 +44,7 @@ git diff -- packages/
 
 ## 独立安装项
 
-pacman 包清单之外的工具链与语言包管理器程序需在软件包恢复后单独配置。`repo.txt` 已包含 `rustup`，安装完成后运行以下命令初始化默认工具链：
+pacman 包清单之外的工具链与语言包管理器程序需在软件包恢复后单独配置。`repo.txt` 已包含 `rustup` 以及 Cargo 构建配置依赖的 `sccache`、`clang` 与 `mold`，安装完成后运行以下命令初始化默认工具链（`~/.cargo/config.toml` 由 `./install.sh dev` 中的 `cargo` 包部署）：
 
 ```bash
 rustup default nightly

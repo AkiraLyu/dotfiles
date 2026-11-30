@@ -26,14 +26,14 @@
 
 | 路径 | 内容 | 部署入口 |
 | --- | --- | --- |
-| `dev/` | Git、ClangFormat、Neovim、VS Code 启动参数和开发辅助脚本 | `dev [包…]` |
+| `dev/` | Cargo、Git、ClangFormat、Neovim、VS Code 启动参数和开发辅助脚本 | `dev [包…]` |
 | `user/` | Fish、Kitty、字体、日常应用、Paru、音频规则和通用用户脚本 | `user [包…]` |
 | `user/systemd/` | 个人后台服务、通用图形会话服务与 systemd target | `systemd` |
 | `user/firefox/` | Firefox 偏好设置、界面样式和扩展规则文件 | `firefox PROFILE` |
 | `de-wm/kde/` | KDE Portal 规则、D-Bus 服务和会话辅助脚本 | `de-wm kde`；含远端组件用 `kde` |
 | `de-wm/niri/` | Niri 配置、Portal 规则和 Niri 专用用户服务 | `de-wm niri` |
 | `de-wm/umbriel/` | Umbriel 配置、Portal 规则和 XWayland 资源脚本 | `de-wm umbriel` |
-| `etc/` | 软件源、挂载表、Chrome 策略、编译参数、内核引导和硬件规则 | `etc` |
+| `etc/` | 软件源、挂载表、Chrome 策略、编译参数、内核引导、调度调优与硬件规则 | `etc` |
 | `packages/` | 按软件源状态和安装原因分类的四份 pacman 包清单 | `packages` |
 | `scripts/packages.sh` | pacman 包清单的导出、缺失检查与恢复安装脚本 | 见[软件包与源码](docs/packages.md) |
 | `private/` | 手动迁入的私密凭据、KWallet 密钥库与声卡固件 | `private`、`firmware` |

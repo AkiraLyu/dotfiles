@@ -1,0 +1,4 @@
+# Wayland compositor & desktop shell priority rules
+{ "name": "umbriel", "nice": -10, "ioclass": "best-effort", "ionice": 0 }
+{ "name": "noctalia", "nice": -5, "ioclass": "best-effort", "ionice": 1 }
+{ "name": "Xwayland", "nice": -5, "ioclass": "best-effort", "ionice": 1 }

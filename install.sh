@@ -18,7 +18,7 @@ if (($#)); then shift; fi
 # 明确列出默认部署包；Firefox、用户服务和桌面配置由独立步骤管理。
 # 桌面配置只部署明确选择的会话，不自动遍历 de-wm/。
 user_packages=(chromium fish fontconfig foxvault kitty local mpv paru wireplumber yazi yt-dlp zathura)
-dev_packages=(clang-format code git nvim scripts)
+dev_packages=(cargo clang-format code git nvim scripts)
 
 # 按 /etc 下的相对路径登记文件；部署、比较和导出共用这份清单。
 # 新增系统配置时在这里登记，文件权限直接取自源文件。
@@ -28,6 +28,10 @@ system_files=(
     opt/chrome/policies/managed/webrtc.json
     makepkg.conf.d/90-local.conf
     tlp.conf
+    scx_loader.toml
+    ananicy.d/99-custom.rules
+    default/earlyoom
+    sysctl.d/99-desktop-responsiveness.conf
     security/limits.d/90-memlock.conf
     modprobe.d/sound.conf
     cmdline.d/root.conf
@@ -36,6 +40,7 @@ system_files=(
     mkinitcpio.d/linux.preset
     initcpio/install/block
     udev/hwdb.d/90-swap-caps-esc.hwdb
+    udev/rules.d/60-ioschedulers.rules
     conf.d/snapper
     snapper/configs/root
     snapper/configs/home
@@ -156,6 +161,9 @@ case "$step" in
         if (($#)); then system_files=("$@"); fi
 
         refresh_hwdb=false
+        reload_udev=false
+        trigger_block_udev=false
+        reload_sysctl=false
         reload_systemd=false
         for file in "${system_files[@]}"; do
             repo_file="$repo_dir/etc/$file"
@@ -179,6 +187,9 @@ case "$step" in
                         ;;
                 esac
                 if [[ $file == udev/hwdb.d/90-swap-caps-esc.hwdb ]]; then refresh_hwdb=true; fi
+                if [[ $file == udev/rules.d/* ]]; then reload_udev=true; fi
+                if [[ $file == udev/rules.d/60-ioschedulers.rules ]]; then trigger_block_udev=true; fi
+                if [[ $file == sysctl.d/* ]]; then reload_sysctl=true; fi
                 if [[ $file == fstab || $file == systemd/system/* ]]; then reload_systemd=true; fi
                 continue
             fi
@@ -214,6 +225,9 @@ case "$step" in
             fi
         done
         if $refresh_hwdb; then run run0 systemd-hwdb update; fi
+        if $reload_udev; then run run0 udevadm control --reload-rules; fi
+        if $trigger_block_udev; then run run0 udevadm trigger -c add -s block; fi
+        if $reload_sysctl; then run run0 sysctl --system; fi
         if $reload_systemd; then run run0 systemctl daemon-reload; fi
         ;;
     firmware)

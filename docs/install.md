@@ -73,7 +73,7 @@ cd "$HOME/dotfiles"
 ./install.sh dev
 ```
 
-`dev` 分组包含 `clang-format`、`code`、`git`、`nvim` 和 `scripts` 五个配置包，分别提供代码格式化规则、VS Code 启动参数、Git 全局配置、Neovim 配置以及开发辅助脚本。其中 `git` 包内置了个人提交姓名与邮箱，供其他账户使用时需先修改 `dev/git/.gitconfig`。`user` 与 `dev` 步骤均支持在步骤名后指定一个或多个包名，仅部署选中的配置子集：
+`dev` 分组包含 `cargo`、`clang-format`、`code`、`git`、`nvim` 和 `scripts` 六个配置包，分别提供 Cargo 构建配置、代码格式化规则、VS Code 启动参数、Git 全局配置、Neovim 配置以及开发辅助脚本（含在 `background.slice` 中隔离运行大型编译任务的 `bgbuild`）。其中 `cargo` 包会在 `~/.cargo/` 下链接 `config.toml`，依赖 `packages/repo.txt` 中的 `sccache`、`clang` 与 `mold`；`git` 包内置了个人提交姓名与邮箱，供其他账户使用时需先修改 `dev/git/.gitconfig`。`user` 与 `dev` 步骤均支持在步骤名后指定一个或多个包名，仅部署选中的配置子集：
 
 ```bash
 ./install.sh --check user fish kitty
@@ -193,7 +193,7 @@ systemctl --user status carillon.service
 | `firefox` | 检查目标配置目录及 `prefs.js` 是否存在，再模拟 Stow 部署 |
 | `packages` | 双向比对本机已安装包与 `packages/` 清单，列出清单中尚未安装的包及本机尚未记录的包 |
 | `kde` | 模拟本地 KDE 配置的 Stow 部署，再显示 Paru 安装与 `kde-config` 命令 |
-| `etc install`、`firmware` | 按清单显示待执行的 `run0` 链接、复制、`systemd-hwdb` 更新与 `systemctl daemon-reload` 命令 |
+| `etc install`、`firmware` | 按清单显示待执行的 `run0` 链接、复制、`systemd-hwdb`、udev、`sysctl` 与 `systemctl daemon-reload` 命令 |
 | `private` | 检查 `private/` 私密配置与 `.local/share` 结构，再模拟 Stow 部署 |
 | `etc export` | 检查实机 `/etc` 文件状态，对需要同步的独立文件显示普通复制或 `run0` 复制命令 |
 

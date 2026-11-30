@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# 在 background.slice 中以低 CPU/I/O 优先级与 9G 内存软上限运行大型编译任务。
+set -euo pipefail
+
+if (($# == 0)); then
+    echo '用法：bgbuild <命令> [参数…]' >&2
+    exit 1
+fi
+
+if [[ $1 == -h || $1 == --help ]]; then
+    echo '用法：bgbuild <命令> [参数…]'
+    exit 0
+fi
+
+exec systemd-run --user --quiet --scope \
+    -p Slice=background.slice \
+    -p MemoryHigh=9G \
+    -- nice -n 15 ionice -c 3 "$@"

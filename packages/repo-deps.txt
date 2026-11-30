@@ -257,6 +257,7 @@ hdparm
 hicolor-icon-theme
 hidapi
 highway
+hiredis
 hunspell
 hwdata
 hwloc
