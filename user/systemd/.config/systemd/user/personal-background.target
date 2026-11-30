@@ -2,6 +2,7 @@
 [Unit]
 Description=Personal background services
 Wants=foxvault.service
+Wants=modprobed-db-watch.service
 After=basic.target
 
 [Install]

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# 监听 udev 的 module 子系统加载事件，防抖合并后触发 modprobed-db store。
+set -euo pipefail
+
+debounce_sec=${MODPROBED_DB_WATCH_DEBOUNCE:-1}
+max_wait_sec=${MODPROBED_DB_WATCH_MAX_WAIT:-5}
+add_event_re='^UDEV[[:space:]]*\[[0-9.]+\][[:space:]]+add[[:space:]]+/module/[^[:space:]]+[[:space:]]+\(module\)$'
+
+# systemd 用户服务下通常已设置 USER；兜底确保 modprobed-db 能解析家目录。
+: "${USER:=$(id -un)}"
+export USER
+
+udev_pid=
+udev_fd=
+
+cleanup() {
+    if [[ -n $udev_fd ]]; then
+        exec {udev_fd}<&- 2>/dev/null || true
+    fi
+    if [[ -n $udev_pid ]]; then
+        kill "$udev_pid" 2>/dev/null || true
+        wait "$udev_pid" 2>/dev/null || true
+    fi
+}
+
+on_stop() {
+    exit 0
+}
+
+trap cleanup EXIT
+trap on_stop INT TERM
+
+sync_db() {
+    local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/modprobed-db/modprobed-db.conf"
+    local had_cfg=0
+    local rc=0
+
+    [[ -f $cfg ]] && had_cfg=1
+    /usr/bin/modprobed-db store || rc=$?
+    if (( rc != 0 )); then
+        printf 'modprobed-db-watch: modprobed-db store 退出异常（%d）\n' "$rc" >&2
+        return "$rc"
+    fi
+
+    # 首次运行 modprobed-db 仅生成默认配置，补跑一次以建立初始数据库。
+    if (( ! had_cfg )) && [[ -f $cfg ]]; then
+        /usr/bin/modprobed-db store || rc=$?
+        if (( rc != 0 )); then
+            printf 'modprobed-db-watch: 初次建库退出异常（%d）\n' "$rc" >&2
+            return "$rc"
+        fi
+    fi
+}
+
+# 先启动监听再做初始同步，避免启动窗口内漏掉新加载的模块。
+# --udev 配合 --subsystem-match=module 会在内核挂接 BPF 过滤器，非模块事件不唤醒进程。
+exec {udev_fd}< <(exec /usr/bin/udevadm monitor --udev --subsystem-match=module)
+udev_pid=$!
+
+sync_db || true
+
+while IFS= read -r -u "$udev_fd" line; do
+    [[ $line =~ $add_event_re ]] || continue
+
+    # 合并一次加载带来的连续依赖模块事件，避免高频重复调用 modprobed-db。
+    burst_start=$SECONDS
+    while (( SECONDS - burst_start < max_wait_sec )); do
+        rc=0
+        IFS= read -r -t "$debounce_sec" -u "$udev_fd" _ || rc=$?
+        if (( rc == 0 )); then
+            continue
+        elif (( rc > 128 )); then
+            break
+        else
+            # udevadm 意外结束（EOF），先落盘已捕获的加载事件再退出让 systemd 重启。
+            sync_db || true
+            exit 1
+        fi
+    done
+
+    sync_db || true
+done
+
+# udevadm 监听流意外中断，返回非零以便 systemd 按 Restart=on-failure 拉起。
+exit 1
