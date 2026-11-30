@@ -144,7 +144,6 @@ espeak-ng
 exiv2
 expac
 expat
-extra-cmake-modules
 faad2
 fakeroot
 fcitx5-chinese-addons
@@ -325,6 +324,7 @@ kde-gtk-config
 kdeplasma-addons
 kdesu
 kdnssd
+kdsingleapplication
 kdsoap
 kdsoap-ws-discovery-client
 keyutils
@@ -904,6 +904,7 @@ modemmanager-qt
 mpdecimal
 mpfr
 mpg123
+mpvqt
 msgpack-c
 mtdev
 mujs
@@ -1471,7 +1472,6 @@ unzip
 upower
 usbredir
 usbutils
-uthash
 util-linux
 util-linux-libs
 v4l-utils
@@ -1489,7 +1489,6 @@ volume_key
 vte3
 vte-common
 vtk
-vulkan-headers
 vulkan-icd-loader
 vulkan-mesa-implicit-layers
 vulkan-tools
@@ -1516,6 +1515,7 @@ wxwidgets-common
 wxwidgets-gtk3
 x264
 x265
+xcb-imdkit
 xcb-proto
 xcb-util
 xcb-util-cursor
@@ -1550,6 +1550,7 @@ xvidcore
 xxhash
 xz
 yaml-cpp
+yoga
 yt-dlp-ejs
 yyjson
 zenity

@@ -16,6 +16,7 @@
 | `security/limits.d/90-memlock.conf` | 独立副本 | PAM 内存锁定上限配置 |
 | `modprobe.d/sound.conf` | 独立副本 | Intel 声卡与无线网卡内核模块参数 |
 | `cmdline.d/root.conf` | 独立副本 | 内核命令行根分区、休眠与启动参数 |
+| `fstab` | 独立副本 | Btrfs 子卷、EFI 分区与交换分区的静态挂载配置 |
 | `mkinitcpio.conf` | 独立副本 | initramfs 模块与钩子构建配置 |
 | `mkinitcpio.d/linux.preset` | 独立副本 | `linux` 内核与 UKI 镜像输出路径 |
 | `initcpio/install/block` | 独立副本 | 定制的 mkinitcpio `block` 构建钩子 |
@@ -25,7 +26,7 @@
 | `snapper/configs/home` | 独立副本（`0640`） | 家目录 Btrfs 快照配额与定时保留策略 |
 | `systemd/system/snapper-timeline.timer.d/10-daily.conf` | 独立副本 | 将 Snapper 定时快照周期设为每日执行并启用补跑 |
 
-各配置文件的部署方式由其读取时机和服务隔离要求决定。`environment` 与 `makepkg.conf.d/90-local.conf` 在用户会话登录或执行软件包构建时读取，此时用户家目录已经挂载，采用相对符号链接可使仓库内的修改即时生效。内核引导、包管理器、PAM 认证、内核模块、Snapper 快照、系统单元覆盖片段和早期 udev 规则需要在系统启动早期或脱离用户家目录的环境中稳定读取，而 TLP 电源服务开启了 `ProtectHome=yes` 沙箱隔离无法访问 `/home`，因此这些文件均通过 `install -D` 复制为 `/etc` 下的独立文件，修改仓库文件后重新运行 `etc install` 即可更新。其中 Chrome 策略文件将 `WebRtcIPHandling` 设为 `disable_non_proxied_udp`，部署后可在 Chrome 的 `chrome://policy` 页面点击重新加载以验证生效状态；`snapper/configs/*` 在部署时固定以 `0640` 权限写入，避免 Git 检出后因权限放宽而与实机不一致；部署 `90-swap-caps-esc.hwdb` 时脚本会自动追加执行 `systemd-hwdb update` 更新硬件数据库，部署 `systemd/system/` 下的覆盖单元后脚本会自动追加执行 `systemctl daemon-reload` 重载系统服务配置。
+各配置文件的部署方式由其读取时机和服务隔离要求决定。`environment` 与 `makepkg.conf.d/90-local.conf` 在用户会话登录或执行软件包构建时读取，此时用户家目录已经挂载，采用相对符号链接可使仓库内的修改即时生效。内核引导、静态挂载表、包管理器、PAM 认证、内核模块、Snapper 快照、系统单元覆盖片段和早期 udev 规则需要在系统启动早期或脱离用户家目录的环境中稳定读取，而 TLP 电源服务开启了 `ProtectHome=yes` 沙箱隔离无法访问 `/home`，因此这些文件均通过 `install -D` 复制为 `/etc` 下的独立文件，修改仓库文件后重新运行 `etc install` 即可更新。其中 Chrome 策略文件将 `WebRtcIPHandling` 设为 `disable_non_proxied_udp`，部署后可在 Chrome 的 `chrome://policy` 页面点击重新加载以验证生效状态；`snapper/configs/*` 在部署时固定以 `0640` 权限写入，避免 Git 检出后因权限放宽而与实机不一致；部署 `90-swap-caps-esc.hwdb` 时脚本会自动追加执行 `systemd-hwdb update` 更新硬件数据库，部署 `fstab` 或 `systemd/system/` 下的覆盖单元后脚本会自动追加执行 `systemctl daemon-reload` 重载系统服务与挂载单元配置。
 
 ## 比较与同步
 
@@ -56,6 +57,7 @@
 | `pacman.conf` | 软件源、密钥环、镜像列表、`cachyos-v4` 架构匹配及 `IgnorePkg`（当前忽略 `dolphin`、`pacman` 与 `dae-git`），详见[安装指南](install.md#准备环境) |
 | `makepkg.conf.d/90-local.conf` | CPU 对 `-march=x86-64-v4` 的支持情况、`MAKEFLAGS` 并发数、构建目录与打包者信息；使用 CachyOS 版 `pacman` 时，`/etc/makepkg.conf` 默认已设为 `-march=native`，此处的 `-march=x86-64` 替换仅在使用标准 Arch `makepkg.conf` 时生效 |
 | `cmdline.d/root.conf` | 根分区与休眠交换分区的 UUID、Btrfs 子卷名称及外接显示器 EDID 参数 |
+| `fstab` | Btrfs 根分区、EFI 分区与交换分区的 UUID、子卷挂载点（`@`、`@data`、`@home`、`@snapshots`、`@log` 及顶层子卷 `/mnt/defvol`）及挂载选项（当前 Btrfs 启用 `noatime`、`ssd`、`discard=async`、`space_cache=v2` 与 `compress=zstd`） |
 | `mkinitcpio.d/linux.preset` | `/boot/vmlinuz-linux` 对应的目标内核名称，以及 `/efi` 是否为实机 EFI 分区挂载点 |
 | `mkinitcpio.conf`、`initcpio/install/block` | 实机所需的 initramfs 钩子、内核模块与块设备驱动；`initcpio/install/block` 移除了 `drivers/mfd` 作为原机型的早期触控板规避项 |
 | `modprobe.d/sound.conf` | Intel 声卡 DSP 驱动选择与无线网卡内核模块参数 |
@@ -65,7 +67,7 @@
 | `environment` | 系统已生成的 `locale` 区域设置与输入法环境变量 |
 | `de-wm/niri/.config/niri/configs/display/screen.kdl`、`de-wm/umbriel/.config/umbriel/configs/outputs.toml` | 实机显示器接口名称（如 `eDP-1`、`HDMI-A-1`）、分辨率、刷新率与缩放比例 |
 
-仓库中的 `mkinitcpio.d/linux.preset` 仅针对官方 `linux` 内核编写，而软件包清单中同时包含 `linux-cachyos` 内核；在多内核环境下调整引导配置时，需同步检查 `/etc/mkinitcpio.d/` 下其余内核的 preset 文件。新设备恢复 Snapper 快照策略前，需先通过 `snapper -c root create-config /` 与 `snapper -c home create-config /home` 创建对应的 Btrfs `.snapshots` 子卷，再部署仓库中的 `conf.d/snapper`、`snapper/configs/{root,home}` 与 `snapper-timeline.timer.d/10-daily.conf` 覆盖默认策略。
+在新设备部署 `fstab` 前，先对照实机分区 UUID 与子卷路径更新仓库副本，确保挂载配置与目标磁盘布局一致；修改现有系统的 `fstab` 挂载选项后，重新挂载对应文件系统或重启系统即可使变更生效。仓库中的 `mkinitcpio.d/linux.preset` 仅针对官方 `linux` 内核编写，而软件包清单中同时包含 `linux-cachyos` 内核；在多内核环境下调整引导配置时，需同步检查 `/etc/mkinitcpio.d/` 下其余内核的 preset 文件。新设备恢复 Snapper 快照策略前，需先通过 `snapper -c root create-config /` 与 `snapper -c home create-config /home` 创建对应的 Btrfs `.snapshots` 子卷，再部署仓库中的 `conf.d/snapper`、`snapper/configs/{root,home}` 与 `snapper-timeline.timer.d/10-daily.conf` 覆盖默认策略。
 
 ## 系统服务
 

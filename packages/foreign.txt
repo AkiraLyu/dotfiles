@@ -1,5 +1,4 @@
 adjustable-task-manager
-antigravity
 archive-tools-meta
 baidunetdisk-bin
 binaryninja-free
@@ -10,7 +9,6 @@ deepseek-harness-desktop-bin
 dwproton-bin
 dxvk-bin
 execstack
-fcitx5-git
 fcitx5-mellow-themes-git
 fcitx5-meta
 focus-git

@@ -31,6 +31,7 @@ system_files=(
     security/limits.d/90-memlock.conf
     modprobe.d/sound.conf
     cmdline.d/root.conf
+    fstab
     mkinitcpio.conf
     mkinitcpio.d/linux.preset
     initcpio/install/block
@@ -172,13 +173,13 @@ case "$step" in
                         run run0 ln -sfnrT -- "$repo_file" "$system_file"
                         ;;
                     *)
-                        # 引导、包管理、PAM 限制、快照和 udev 使用独立文件。
+                        # 引导、挂载、包管理、PAM 限制、快照和 udev 使用独立文件。
                         # TLP 设置了 ProtectHome=yes，也不能读取 HOME 内的链接。
                         run run0 install -D -m "$target_mode" "$repo_file" "$system_file"
                         ;;
                 esac
                 if [[ $file == udev/hwdb.d/90-swap-caps-esc.hwdb ]]; then refresh_hwdb=true; fi
-                if [[ $file == systemd/system/* ]]; then reload_systemd=true; fi
+                if [[ $file == fstab || $file == systemd/system/* ]]; then reload_systemd=true; fi
                 continue
             fi
 

@@ -133,7 +133,7 @@ cd "$HOME/dotfiles"
 
 ### 系统配置
 
-部署 `/etc` 下的系统配置前，先对照[机器配置](system.md#机器配置)核对根分区与休眠分区 UUID、CPU 编译架构、EFI 挂载点及声卡电源参数，再通过 `etc diff` 比较实机文件与仓库文件的差异：
+部署 `/etc` 下的系统配置前，先对照[机器配置](system.md#机器配置)核对各分区 UUID 与 `fstab` 子卷挂载配置、CPU 编译架构、EFI 挂载点及声卡电源参数，再通过 `etc diff` 比较实机文件与仓库文件的差异：
 
 ```bash
 ./install.sh etc diff
@@ -170,7 +170,7 @@ cd "$HOME/dotfiles"
 | `personal-background.target` | 用户服务管理器的 `default.target` 启动时 |
 | `personal-graphical.target` | 图形会话 `graphical-session.target` 启动时 |
 
-target 列表引用的部分服务单元（如 `foxvault.service` 和 `theme-sync.service`）由对应软件包提供；`polkit-agent.service` 包含在 `user/systemd/` 中，根据 `XDG_CURRENT_DESKTOP` 条件在 Niri 与 Umbriel 会话中启动 KDE 认证代理；OneDrive 挂载服务依赖已恢复的 rclone `onedrive` 远端配置，并要求当前用户对 `/mnt/network/onedrive` 和 `/mnt/network/cache/onedrive` 具有写权限。修改 target 的启用项后重新运行 `./install.sh systemd` 即可更新依赖，在当前图形会话中也可直接通过 `systemctl --user` 手动启动服务：
+target 列表引用的部分服务单元（如 `foxvault.service` 和 `theme-sync.service`）由对应软件包提供；`modprobed-db-watch.service` 包含在 `user/systemd/` 中，随 `personal-background.target` 启动并调用 `user/local/` 提供的 `~/.local/bin/modprobed-db-watch`，监听 `udev` 的 `module` 子系统加载事件并在防抖合并后触发 `modprobed-db store` 更新模块记录；`polkit-agent.service` 同样包含在 `user/systemd/` 中，根据 `XDG_CURRENT_DESKTOP` 条件在 Niri 与 Umbriel 会话中启动 KDE 认证代理；OneDrive 挂载服务依赖已恢复的 rclone `onedrive` 远端配置，并要求当前用户对 `/mnt/network/onedrive` 和 `/mnt/network/cache/onedrive` 具有写权限。修改 target 的启用项后重新运行 `./install.sh systemd` 即可更新依赖，在当前会话中也可直接通过 `systemctl --user` 手动启动服务：
 
 ```bash
 systemctl --user start carillon.service

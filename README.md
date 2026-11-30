@@ -1,6 +1,6 @@
 # dotfiles
 
-本仓库用于在新安装的 Arch Linux 系统上恢复个人工作环境，涵盖 KDE Plasma 6、Niri 和 Umbriel 三种桌面会话。家目录配置通过 GNU Stow 建立相对符号链接，系统配置与软件包通过 [install.sh](install.sh) 和 [scripts/packages.sh](scripts/packages.sh) 分步管理。仓库以已完成磁盘挂载、EFI 引导配置和网络连接的基础 Arch Linux 环境为起点；迁移到新硬件或更换账户时，需先按目标机器调整内核参数、硬件配置及个人路径。
+本仓库用于在新安装的 Arch Linux 系统上恢复个人工作环境，涵盖 KDE Plasma 6、Niri 和 Umbriel 三种桌面会话。家目录配置通过 GNU Stow 建立相对符号链接，系统配置与软件包通过 [install.sh](install.sh) 和 [scripts/packages.sh](scripts/packages.sh) 分步管理。仓库以已完成磁盘挂载、EFI 引导配置和网络连接的基础 Arch Linux 环境为起点；迁移到新硬件或更换账户时，需先按目标机器调整挂载表、内核参数、硬件配置及个人路径。
 
 ## 基本用法
 
@@ -33,7 +33,7 @@
 | `de-wm/kde/` | KDE Portal 规则、D-Bus 服务和会话辅助脚本 | `de-wm kde`；含远端组件用 `kde` |
 | `de-wm/niri/` | Niri 配置、Portal 规则和 Niri 专用用户服务 | `de-wm niri` |
 | `de-wm/umbriel/` | Umbriel 配置、Portal 规则和 XWayland 资源脚本 | `de-wm umbriel` |
-| `etc/` | 软件源、Chrome 策略、编译参数、内核引导和硬件规则 | `etc` |
+| `etc/` | 软件源、挂载表、Chrome 策略、编译参数、内核引导和硬件规则 | `etc` |
 | `packages/` | 按软件源状态和安装原因分类的四份 pacman 包清单 | `packages` |
 | `scripts/packages.sh` | pacman 包清单的导出、缺失检查与恢复安装脚本 | 见[软件包与源码](docs/packages.md) |
 | `private/` | 手动迁入的私密凭据、KWallet 密钥库与声卡固件 | `private`、`firmware` |

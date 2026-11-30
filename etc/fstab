@@ -1,0 +1,28 @@
+# Static information about the filesystems.
+# See fstab(5) for details.
+
+# <file system> <dir> <type> <options> <dump> <pass>
+# /dev/nvme0n1p3 LABEL=arch
+UUID=f71fa41d-24b8-42f4-a2c6-051933cd3b35	/         	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,compress=zstd,subvol=@	0 0
+
+# /dev/nvme0n1p3 LABEL=arch
+UUID=f71fa41d-24b8-42f4-a2c6-051933cd3b35	/data     	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,compress=zstd,subvol=@data	0 0
+
+# /dev/nvme0n1p3 LABEL=arch
+UUID=f71fa41d-24b8-42f4-a2c6-051933cd3b35	/home     	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,compress=zstd,subvol=@home	0 0
+
+# /dev/nvme0n1p3 LABEL=arch
+UUID=f71fa41d-24b8-42f4-a2c6-051933cd3b35	/.snapshots	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,compress=zstd,subvol=@snapshots	0 0
+
+# /dev/nvme0n1p3 LABEL=arch
+UUID=f71fa41d-24b8-42f4-a2c6-051933cd3b35	/var/log  	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,compress=zstd,subvol=@log	0 0
+
+# /dev/nvme0n1p3 LABEL=arch
+UUID=f71fa41d-24b8-42f4-a2c6-051933cd3b35	/mnt/defvol	btrfs     	rw,noatime,ssd,discard=async,space_cache=v2,compress=zstd,subvol=/	0 0
+
+# /dev/nvme0n1p1
+UUID=26CE-27A8      	/efi      	vfat     	rw,noatime,fmask=0077,dmask=0077	0 2
+
+# /dev/nvme0n1p2
+UUID=b214c922-7060-4938-abc5-06a187a7e53b	none      	swap      	defaults  	0 0
+

@@ -1,6 +1,7 @@
 alsa-utils
 android-tools
 anki
+antigravity
 archlinuxcn-keyring
 ardour
 aria2
@@ -44,6 +45,7 @@ easyeffects
 efibootmgr
 exfatprogs
 fastfetch
+fcitx5
 fcitx5-mozc
 fcitx5-pinyin-moegirl
 fcitx5-rime
@@ -69,6 +71,7 @@ gpu-screen-recorder
 gtkwave
 gvfs-mtp
 gwenview
+haruna
 hexedit
 hmcl-bin
 htop

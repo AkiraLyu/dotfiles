@@ -7,7 +7,7 @@ numlock_toggle = true
 theme = "breeze_cursors"
 size = 18
 hide_when_typing = true
-hide_timeout_ms = 1000
+# hide_timeout_ms = 1000
 
 [input.touchpad]
 tap = true
