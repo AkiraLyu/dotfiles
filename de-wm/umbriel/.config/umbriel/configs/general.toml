@@ -6,6 +6,7 @@ autostart = [
     "kwalletd6",
     "/usr/lib/pam_kwallet_init",
     "$HOME/.config/umbriel/scripts/xconfig.sh",
+    "noctalia-desktop",
 ]
 xwayland = true
 xwayland_native_resolution = true
@@ -16,6 +17,6 @@ show_cheatsheet = false
 QT_QPA_PLATFORMTHEME = "kde"
 XDG_MENU_PREFIX = "plasma-"
 
-# [[security_context_rule]]
-# match.app_id = 'com\.tencent\.wechat'
-# allow_globals = ["zxdg_output_manager_v1"]
+[[security_context_rule]]
+match.app_id = 'com\.tencent\.wechat'
+allow_globals = ["zxdg_output_manager_v1"]

@@ -1,11 +1,7 @@
-# Layer rules (Noctalia blur)
+# Layer rules (Noctalia blur; inherits optimized = false from appearance.toml)
 
 [[layer_rule]]
 match.namespace = "^noctalia-(bar-[^\"]+|notification|dock|panel|attached-panel|osd|desktop-widget-[^\"]*)$"
 blur = true
 blur_ignore_alpha = 0.2
 blur_popups = true
-
-[[layer_rule]]
-match.namespace = "^noctalia-(notification|dock|panel|attached-panel|osd)$"
-blur_optimized = false

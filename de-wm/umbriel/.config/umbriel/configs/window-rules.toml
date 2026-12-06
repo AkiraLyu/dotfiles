@@ -1,9 +1,8 @@
 # Window rules (from niri float.kdl, layer.kdl, windowrule.kdl + Noctalia)
 
-# Global blur without xray (blur overlapping windows behind)
+# Global blur (inherits optimized = false from appearance.toml)
 [[window_rule]]
 blur = true
-blur_optimized = false
 
 [[window_rule]]
 match.app_id = "^org\\.waywallen\\.waywallen$"
@@ -86,8 +85,6 @@ match.app_id = "kitty"
 title_bar = "on"
 default_floating = true
 default_floating_size_px = { width = 973, height = 627 }
-blur = true
-blur_optimized = false
 
 [[window_rule]]
 match.app_id = 'org\.telegram\.desktop'

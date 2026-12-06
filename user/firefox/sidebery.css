@@ -86,20 +86,14 @@ body,
   .ScrollBox > .scroll-container {
     overflow: hidden;
   }
-  .Tab .audio {
+  .Tab[data-pin="false"] .audio {
     left: 10px;
-    transform: scale(.80);
-    transform: translateY(4px);
+    margin-left: 0;
+    transform: translateY(4px) scale(.80);
     z-index: 99 !important;
   }
   .Tab .title {
     visibility: collapse;
-  }
-}
-
-@media screen and (min-width: 49px) {
-  .Tab .audio {
-    left: 28px;
   }
 }
 
