@@ -17,3 +17,7 @@ user_pref("full-screen-api.transition-duration.leave", "0 0");
 user_pref("ui.scrollToClick", 1);
 user_pref("browser.nova.enabled", true);
 user_pref("browser.fullscreen.autohide", false);
+user_pref("browser.sessionstore.interval", 60000);
+user_pref("browser.cache.disk.enable", false);
+user_pref("browser.cache.memory.enable", true);
+user_pref("browser.cache.memory.capacity", 524288);

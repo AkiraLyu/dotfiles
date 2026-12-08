@@ -45,6 +45,7 @@ system_files=(
     snapper/configs/root
     snapper/configs/home
     systemd/system/snapper-timeline.timer.d/10-daily.conf
+    systemd/journald.conf.d/10-size.conf
 )
 
 # 需要写入的普通命令会先显示；检查模式不会执行它们。
@@ -165,6 +166,7 @@ case "$step" in
         trigger_block_udev=false
         reload_sysctl=false
         reload_systemd=false
+        reload_journald=false
         for file in "${system_files[@]}"; do
             repo_file="$repo_dir/etc/$file"
             system_file="/etc/$file"
@@ -191,6 +193,7 @@ case "$step" in
                 if [[ $file == udev/rules.d/60-ioschedulers.rules ]]; then trigger_block_udev=true; fi
                 if [[ $file == sysctl.d/* ]]; then reload_sysctl=true; fi
                 if [[ $file == fstab || $file == systemd/system/* ]]; then reload_systemd=true; fi
+                if [[ $file == systemd/journald.conf.d/* ]]; then reload_journald=true; fi
                 continue
             fi
 
@@ -229,6 +232,7 @@ case "$step" in
         if $trigger_block_udev; then run run0 udevadm trigger -c add -s block; fi
         if $reload_sysctl; then run run0 sysctl --system; fi
         if $reload_systemd; then run run0 systemctl daemon-reload; fi
+        if $reload_journald; then run run0 systemctl reload systemd-journald; fi
         ;;
     firmware)
         (($# == 0)) || { echo '用法：./install.sh [--check] firmware' >&2; exit 1; }
