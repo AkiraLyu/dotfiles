@@ -59,7 +59,7 @@
 
 | 文件 | 核对项 |
 | --- | --- |
-| `pacman.conf` | 软件源、密钥环、镜像列表、`cachyos-v4` 架构匹配及 `IgnorePkg`（当前忽略 `dolphin`、`pacman` 与 `dae-git`），详见[安装指南](install.md#准备环境) |
+| `pacman.conf` | 软件源、密钥环、镜像列表、`cachyos-v4` 架构匹配及 `IgnorePkg`（当前忽略 `dolphin` 与 `pacman`），详见[安装指南](install.md#准备环境) |
 | `makepkg.conf.d/90-local.conf` | CPU 对 `-march=x86-64-v4` 的支持情况、`MAKEFLAGS` 并发数、`BUILDENV`（启用 `ccache`）、构建目录、打包者信息与 `COMPRESSZST` 压缩线程数；使用 CachyOS 版 `pacman` 时，`/etc/makepkg.conf` 默认已设为 `-march=native`，此处的 `-march=x86-64` 替换仅在使用标准 Arch `makepkg.conf` 时生效 |
 | `cmdline.d/root.conf` | 根分区与休眠交换分区的 UUID、Btrfs 子卷名称及外接显示器 EDID 参数 |
 | `fstab` | Btrfs 根分区、EFI 分区与交换分区的 UUID、子卷挂载点（`@`、`@data`、`@home`、`@snapshots`、`@log` 及顶层子卷 `/mnt/defvol`）及挂载选项（当前 Btrfs 启用 `noatime`、`ssd`、`discard=async`、`space_cache=v2` 与 `compress=zstd`） |
@@ -93,7 +93,6 @@
 | `scx_loader.service` | 启用 | `scx` 内核调度器加载服务，读取 `scx_loader.toml` 启动 `scx_lavd` |
 | `ananicy-cpp.service` | 启用 | 基于 `cachyos-ananicy-rules` 与 `ananicy.d/99-custom.rules` 自动调整进程及 I/O 优先级 |
 | `earlyoom.service` | 启用 | 用户态低内存守护进程，读取 `default/earlyoom` 保护桌面进程并优先终止失控编译任务 |
-| `dae.service` | 启用 | 透明代理服务，启动前需先迁入离线备份的 `/etc/dae/` 配置 |
 | `snapper-timeline.timer`、`snapper-cleanup.timer` | 启用 | Snapper 每日定时快照创建与过期快照清理，启用前需完成 Btrfs `.snapshots` 子卷初始化 |
 | `systemd-rfkill.service`、`systemd-rfkill.socket` | 屏蔽 | 避免系统默认 rfkill 服务与 TLP 的无线电状态管理冲突 |
 
@@ -109,7 +108,6 @@ run0 systemctl enable --now \
     scx_loader.service \
     ananicy-cpp.service \
     earlyoom.service \
-    dae.service \
     snapper-timeline.timer \
     snapper-cleanup.timer
 run0 systemctl enable plasmalogin.service

@@ -14,7 +14,7 @@
 | `archlinuxcn` | 添加镜像地址并安装 `archlinuxcn-keyring`，参见[上游说明](https://github.com/archlinuxcn/repo#usage) |
 | `cachyos-v4`、`cachyos-core-v4`、`cachyos-extra-v4`、`cachyos` | 按 [CachyOS 说明](https://wiki.cachyos.org/features/optimized_repos/)确认 CPU 支持 `x86-64-v4`，并配置密钥环与 `/etc/pacman.d/cachyos*-mirrorlist` |
 
-`etc/pacman.conf` 引用了 `/etc/pacman.d/cachyos-v4-mirrorlist` 与 `/etc/pacman.d/cachyos-mirrorlist`，这两个镜像列表文件由 CachyOS 源初始化流程生成。配置文件同时设置了 `IgnorePkg = dolphin pacman dae-git`，恢复环境或更换软件源组合时，可按目标机器的实际需求调整忽略列表与包清单。`archlinuxcn` 源的配置片段如下：
+`etc/pacman.conf` 引用了 `/etc/pacman.d/cachyos-v4-mirrorlist` 与 `/etc/pacman.d/cachyos-mirrorlist`，这两个镜像列表文件由 CachyOS 源初始化流程生成。配置文件同时设置了 `IgnorePkg = dolphin pacman`，恢复环境或更换软件源组合时，可按目标机器的实际需求调整忽略列表与包清单。`archlinuxcn` 源的配置片段如下：
 
 ```ini
 [archlinuxcn]

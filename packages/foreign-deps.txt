@@ -1,4 +1,11 @@
+adjustable-task-manager
+darkly-bin
+darkly-translucent
 gtkmm
+kate-translucent-bars
+kwin-effect-rounded-corners-git
 lib32-libvdpau
+plasma6-themes-layan-git
 wechat-bin
+wechat-glass-live
 xdg-desktop-portal-umbriel-git

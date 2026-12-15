@@ -30,7 +30,6 @@ at-spi2-core
 attica
 attr
 aubio
-audacious-plugins
 audit
 aurorae
 autoconf
@@ -78,6 +77,7 @@ cdparanoia
 cfitsio
 chmlib
 cifs-utils
+cjson
 clang-libs
 clash-geoip
 clinfo
@@ -92,8 +92,6 @@ convertlit
 coreutils
 cpio
 cppdap
-cpptrace
-cpuinfo
 criu
 crun
 cryptsetup
@@ -134,7 +132,6 @@ edk2-aarch64
 edk2-ovmf
 edk2-riscv64
 efivar
-eigen
 electron
 electron43
 electron44
@@ -144,8 +141,8 @@ espeak-ng
 exiv2
 expac
 expat
-faad2
 fakeroot
+fcitx5
 fcitx5-chinese-addons
 fcitx5-configtool
 fcitx5-gtk
@@ -188,7 +185,6 @@ gdk-pixbuf2
 gegl
 gettext
 gexiv2-common
-gflags
 gfxstream
 ghostscript
 giflib
@@ -211,7 +207,6 @@ gnupg
 gnutls
 gobject-introspection-runtime
 gocryptfs
-google-glog
 gperftools
 gpgme
 gpgmepp
@@ -240,7 +235,6 @@ gtk4
 gtkmm3
 gtkmm-4.0
 gtksourceview4
-gtksourceview5
 gtk-update-icon-cache
 gtk-vnc
 guile
@@ -273,15 +267,11 @@ imlib2
 inetutils
 iniparser
 intel-gmmlib
-intel-oneapi-common
-intel-oneapi-mkl
-intel-oneapi-openmp
-intel-oneapi-tbb
-intel-oneapi-tcm
 iproute2
 iptables
 iputils
 iso-codes
+iw
 jansson
 jasper
 java-environment-common
@@ -325,7 +315,6 @@ kde-gtk-config
 kdeplasma-addons
 kdesu
 kdnssd
-kdsingleapplication
 kdsoap
 kdsoap-ws-discovery-client
 keyutils
@@ -384,6 +373,7 @@ kwayland
 kwidgetsaddons
 kwin
 kwindowsystem
+kwin-effects-better-blur-dx
 kwrited
 kxmlgui
 lame
@@ -535,16 +525,12 @@ libcanberra
 libcap
 libcap-ng
 libcbor
-libcddb
 libcdio
 libcdio-paranoia
 libcdr
 libcgif
-libclapper
-libclapper-gtk
 libcloudproviders
 libcolord
-libcue
 libcups
 libdaemon
 libdatrie
@@ -563,7 +549,6 @@ libdrm
 libdv
 libdvdnav
 libdvdread
-libdwarf
 libebur128
 libedit
 libei
@@ -573,7 +558,6 @@ libev
 libevdev
 libevent
 libexif
-libexsid
 libfabric
 libfakekey
 libfdk-aac
@@ -581,6 +565,7 @@ libffi
 libfido2
 libfm-qt
 libfontenc
+libfprint
 libfreeaptx
 libftdi
 libftdi-compat
@@ -647,11 +632,9 @@ libmaxminddb
 libmbim
 libmd
 libmfx
-libmicrodns
 libmicrohttpd
 libmikmod
 libmm-glib
-libmms
 libmng
 libmnl
 libmodplug
@@ -687,7 +670,6 @@ libp11-kit
 libpaper
 libpcap
 libpciaccess
-libpeas-2
 libpfm
 libpgm
 libpipeline
@@ -708,7 +690,6 @@ libquadmath
 libraqm
 libraw
 libraw1394
-libresidfp
 librevenge
 librice
 librime
@@ -724,7 +705,6 @@ libscanmem
 libseccomp
 libsecret
 libshout
-libsidplayfp
 libsigc++
 libsigc++-3.0
 libsigsegv
@@ -852,11 +832,9 @@ linux-firmware-radeon
 linux-firmware-realtek
 linux-firmware-ti
 linux-firmware-whence
-lirc
 litehtml
 llhttp
 llvm
-llvm22-libs
 llvm-libs
 llvm-lit
 lmdb
@@ -909,7 +887,6 @@ modemmanager-qt
 mpdecimal
 mpfr
 mpg123
-mpvqt
 msgpack-c
 mtdev
 mujs
@@ -917,7 +894,6 @@ multipath-tools
 mypaint-brushes
 ncurses
 ndctl
-neon
 netavark
 net-snmp
 nettle
@@ -932,6 +908,7 @@ node-gyp
 nodejs
 nodejs-nopt
 noto-fonts
+noto-fonts-cjk
 noto-fonts-emoji
 npth
 nspr
@@ -941,6 +918,7 @@ numactl
 nvtop
 ocean-sound-theme
 ocl-icd
+okular
 onetbb
 oniguruma
 openal
@@ -953,7 +931,6 @@ openexr
 openh264
 openjpeg2
 openjph
-openmp
 openmpi
 openpmix
 openslide
@@ -1100,9 +1077,7 @@ python-filelock
 python-flask
 python-flask-cors
 python-fonttools
-python-fsspec
 python-gbinder
-python-gmpy2
 python-gobject
 python-html2text
 python-html5lib
@@ -1124,25 +1099,19 @@ python-lazy-importer
 python-legacy-cgi
 python-libevdev
 python-license-expression
-python-llvmlite
 python-lxml
 python-lxml-html-clean
 python-markdown
 python-markupsafe
 python-mechanize
 python-merge3
-python-more-itertools
-python-mpmath
 python-msgpack
 python-multivolumefile
 python-narwhals
 python-netifaces
-python-networkx
-python-numba
 python-orjson
 python-packaging
 python-pandas
-python-pathspec
 python-patiencediff
 python-pikepdf
 python-pillow
@@ -1176,16 +1145,13 @@ python-regex
 python-requests
 python-rpds-py
 python-rtmidi
-python-scikit-build-core
 python-send2trash
 python-sentry_sdk
 python-shtab
 python-six
 python-soupsieve
-python-sympy
 python-texttable
 python-threadpoolctl
-python-tiktoken
 python-tinycss2
 python-tomlkit
 python-tqdm
@@ -1350,7 +1316,6 @@ sane
 sbc
 scour
 scx-scheds
-scx-tools
 sdbus-cpp
 sdl12-compat
 sdl2-compat
@@ -1451,7 +1416,6 @@ texlive-xetex
 threadweaver
 tinysparql
 tk
-tlp-pd
 tomlplusplus
 tpm2-tss
 tree-sitter
@@ -1512,6 +1476,7 @@ wine-mono
 winetricks
 wireplumber
 wireshark-cli
+wl-clipboard
 wlroots0.20
 woff2
 wolfssl
@@ -1558,6 +1523,7 @@ yaml-cpp
 yoga
 yt-dlp-ejs
 yyjson
+zathura
 zenity
 zeromq
 zimg
