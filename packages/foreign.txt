@@ -2,7 +2,7 @@ adjustable-task-manager
 archive-tools-meta
 baidunetdisk-bin
 binaryninja-free
-chatgpt-desktop
+ceramics-mk2-ctl-git
 darkly-bin
 darkly-translucent
 deepseek-harness-desktop-bin
@@ -20,6 +20,8 @@ kazumi-bin
 kde-config
 kde-mimeapps-export-git
 kwin-effect-rounded-corners-git
+linux-cachyos-tgl
+linux-cachyos-tgl-headers
 linuxqq
 logisim
 ltspice
@@ -29,11 +31,13 @@ masterpdfeditor
 netease-cloud-music-web-player
 niri-akira-git
 noctalia-akira-git
+noctalia-desktop-git
 noto-sans-akira-git
 okular-session-git
 papirus-folders-git
 plasma6-themes-layan-git
 shiguang-diary-git
+stlink-server
 sunshine-bin
 texlive-meta-full
 ttf-i-ming-fonts

@@ -27,6 +27,7 @@ cachyos-v4-mirrorlist
 calibre
 cava
 ccache
+chatgpt-desktop
 chntpw
 cjson
 clang
@@ -107,8 +108,6 @@ libfprint
 libinput-tools
 libvirt
 linux
-linux-cachyos
-linux-cachyos-headers
 linux-firmware
 lld
 lsp-plugins
@@ -148,6 +147,8 @@ patchelf
 pavucontrol
 pdfarranger
 pdftricks
+perf
+pi
 plasma6-applets-panel-colorizer
 plasma-meta
 plymouth
@@ -190,6 +191,7 @@ steam
 stow
 strace
 syncthing
+systemc
 tcpdump
 telegram-desktop
 texstudio
@@ -205,6 +207,7 @@ ttf-lxgw-wenkai
 typst
 uv
 ventoy-bin
+verilator
 vim
 vim-nerdtree
 virt-manager
@@ -222,4 +225,4 @@ yazi
 yt-dlp
 zathura
 zathura-pdf-mupdf
-zotero-bin
+zotero
