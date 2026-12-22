@@ -29,6 +29,7 @@ ccache
 chatgpt-desktop
 chntpw
 clang
+claude-code
 cliphist
 cmake
 compsize
@@ -127,6 +128,7 @@ openocd
 openssh
 pamixer
 pandoc-bin
+par2cmdline
 paru
 patchelf
 pavucontrol

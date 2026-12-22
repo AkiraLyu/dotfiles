@@ -1,0 +1,1271 @@
+#!/usr/bin/env bash
+# 外置冷备盘（RTL9210B + ext4 + PAR2）控温写入、校验修复与安全弹出工具。
+# 配置文件默认位于 ~/.config/cold-disk/config（由 ~/dotfiles/user/local 管理）。
+set -euo pipefail
+
+((EUID != 0)) || {
+    echo '请以普通用户运行 cold-disk；仅读取 SMART 时会按需调用 run0。' >&2
+    exit 1
+}
+
+# 默认配置（会被 ~/.config/cold-disk/config 覆盖）
+CONFIG_FILE="${COLD_DISK_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/cold-disk/config}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cold-disk"
+LOCAL_STATE_FILE="$STATE_DIR/state.env"
+
+DISK_UUID="85960283-da12-457d-8892-ca7848d3f15a"
+DISK_LABEL="data"
+USB_VID="0bda"
+USB_PID="9210"
+
+BWLIMIT_KB=15000
+TEMP_WARN_C=55
+TEMP_PAUSE_C=60
+TEMP_RESUME_C=48
+TEMP_POLL_SEC=10
+
+PAR2_REDUNDANCY=12
+PAR2_BLOCK_COUNT=2000
+PAR2_MAX_FILES_PER_SHARD=1000
+PAR2_THREADS=4
+PAR2_FILE_THREADS=1
+PAR2_META_DIR=".cold-par2"
+
+SMART_MEDIA_ERR_BASELINE=51
+VERIFY_REMIND_DAYS=90
+EJECT_SETTLE_SEC=2
+
+if [[ -f $CONFIG_FILE ]]; then
+    # shellcheck disable=SC1090
+    source "$CONFIG_FILE"
+fi
+
+# 颜色输出（仅在终端下启用）
+if [[ -t 1 ]]; then
+    C_RESET=$'\033[0m'
+    C_BOLD=$'\033[1m'
+    C_RED=$'\033[31m'
+    C_GREEN=$'\033[32m'
+    C_YELLOW=$'\033[33m'
+    C_CYAN=$'\033[36m'
+else
+    C_RESET='' C_BOLD='' C_RED='' C_GREEN='' C_YELLOW='' C_CYAN=''
+fi
+
+info() { printf '%s[INFO]%s %s\n' "$C_CYAN" "$C_RESET" "$*"; }
+ok()   { printf '%s[OK]%s   %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+warn() { printf '%s[WARN]%s %s\n' "$C_YELLOW" "$C_RESET" "$*" >&2; }
+err()  { printf '%s[ERR]%s  %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
+
+# 运行期全局状态（供清理与温控复用）
+TMP_DIR=""
+WATCHER_PID=""
+WATCHER_LOG=""
+WATCHER_STOP=""
+CURRENT_WORKER_PID=""
+CURRENT_WORKER_PAUSED=0
+PEAK_TEMP_C=0
+THERMAL_PAUSES=0
+LAST_SMART_COMP=""
+LAST_SMART_S1=""
+LAST_SMART_MEDIA_ERR=""
+LAST_SMART_UNSAFE=""
+LAST_SMART_PCT=""
+LAST_SMART_SPARE=""
+LAST_SMART_ERR_LOG=""
+MEDIA_ALERT_SHOWN=0
+
+cleanup() {
+    local rc=$?
+    if [[ -n $CURRENT_WORKER_PID ]] && kill -0 "$CURRENT_WORKER_PID" 2>/dev/null; then
+        if (( CURRENT_WORKER_PAUSED )); then
+            pkill -CONT -P "$CURRENT_WORKER_PID" 2>/dev/null || true
+            kill -CONT "$CURRENT_WORKER_PID" 2>/dev/null || true
+        fi
+        pkill -TERM -P "$CURRENT_WORKER_PID" 2>/dev/null || true
+        kill -TERM "$CURRENT_WORKER_PID" 2>/dev/null || true
+        wait "$CURRENT_WORKER_PID" 2>/dev/null || true
+    fi
+    if [[ -n $WATCHER_STOP ]]; then
+        : > "$WATCHER_STOP" 2>/dev/null || true
+    fi
+    if [[ -n $WATCHER_PID ]]; then
+        wait "$WATCHER_PID" 2>/dev/null || true
+    fi
+    if [[ -n $TMP_DIR && -d $TMP_DIR ]]; then
+        rm -rf "$TMP_DIR"
+    fi
+    exit "$rc"
+}
+
+on_signal() {
+    warn '收到中断信号，正在恢复并停止子进程...'
+    exit 130
+}
+
+trap cleanup EXIT
+trap on_signal INT TERM
+
+require_cmds() {
+    local cmd
+    for cmd in "$@"; do
+        command -v "$cmd" >/dev/null 2>&1 || {
+            err "缺少必要命令：$cmd"
+            exit 1
+        }
+    done
+}
+
+# 设备解析：按 UUID 定位分区与父块设备
+PART_DEV=""
+PARENT_DISK=""
+MOUNT_DIR=""
+
+resolve_device() {
+    local by_uuid="/dev/disk/by-uuid/$DISK_UUID"
+    if [[ ! -e $by_uuid ]]; then
+        return 1
+    fi
+    PART_DEV=$(readlink -f "$by_uuid")
+    local pkname
+    pkname=$(lsblk -no PKNAME "$PART_DEV" | head -n 1)
+    if [[ -z $pkname ]]; then
+        err "无法解析 $PART_DEV 的父块设备。"
+        return 1
+    fi
+    PARENT_DISK="/dev/$pkname"
+    MOUNT_DIR=$(findmnt -nr -o TARGET --source "$PART_DEV" | head -n 1 || true)
+    return 0
+}
+
+require_device() {
+    if ! resolve_device; then
+        err "未检测到冷备盘（UUID=$DISK_UUID，卷标=$DISK_LABEL）。请先插入硬盘盒。"
+        exit 1
+    fi
+}
+
+ensure_mounted() {
+    require_device
+    if [[ -z $MOUNT_DIR ]]; then
+        info "正在通过 udisks2 挂载 $PART_DEV..."
+        udisksctl mount -b "$PART_DEV" >/dev/null
+        MOUNT_DIR=$(findmnt -nr -o TARGET --source "$PART_DEV" | head -n 1 || true)
+        if [[ -z $MOUNT_DIR ]]; then
+            err "挂载失败：$PART_DEV"
+            exit 1
+        fi
+    fi
+    # 校验文件系统类型与归属提示
+    local fstype
+    fstype=$(findmnt -nr -o FSTYPE --target "$MOUNT_DIR")
+    if [[ $fstype != ext4 ]]; then
+        warn "当前挂载文件系统为 $fstype，并非预期的 ext4。"
+    fi
+}
+
+# 查找对应 USB 设备的 sysfs 目录
+find_usb_sysfs() {
+    local dev vid pid
+    for dev in /sys/bus/usb/devices/*; do
+        [[ -f "$dev/idVendor" && -f "$dev/idProduct" ]] || continue
+        vid=$(<"$dev/idVendor")
+        pid=$(<"$dev/idProduct")
+        if [[ $vid == "$USB_VID" && $pid == "$USB_PID" ]]; then
+            printf '%s\n' "$dev"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# 单次读取 SMART（用于 status / eject）
+read_smart_once() {
+    local disk=$1
+    local out
+    if ! out=$(run0 smartctl -a "$disk" 2>&1); then
+        # smartctl 在某些非致命位上也会返回非 0，只要拿到了关键字段就继续解析
+        if ! grep -q 'Media and Data Integrity Errors:' <<< "$out"; then
+            warn "读取 SMART 失败：$out"
+            return 1
+        fi
+    fi
+    parse_smart_text "$out"
+}
+
+parse_smart_text() {
+    local text=$1
+    local line
+    line=$(awk '
+        /^Temperature:[[:space:]]+/ { comp=$2 }
+        /^Temperature Sensor 1:[[:space:]]+/ { s1=$4 }
+        /^Available Spare:[[:space:]]+/ { spare=$3 }
+        /^Percentage Used:[[:space:]]+/ { pct=$3 }
+        /^Unsafe Shutdowns:[[:space:]]+/ { gsub(/,/, "", $3); unsafe=$3 }
+        /^Media and Data Integrity Errors:[[:space:]]+/ { gsub(/,/, "", $6); media=$6 }
+        /^Error Information Log Entries:[[:space:]]+/ { gsub(/,/, "", $5); errlog=$5 }
+        END {
+            if (comp == "") comp = -1
+            if (s1 == "") s1 = comp
+            if (media == "") media = -1
+            if (unsafe == "") unsafe = -1
+            if (errlog == "") errlog = -1
+            if (spare == "") spare = "?"
+            if (pct == "") pct = "?"
+            printf "%s %s %s %s %s %s %s\n", comp, s1, media, unsafe, pct, spare, errlog
+        }
+    ' <<< "$text")
+    read -r LAST_SMART_COMP LAST_SMART_S1 LAST_SMART_MEDIA_ERR LAST_SMART_UNSAFE LAST_SMART_PCT LAST_SMART_SPARE LAST_SMART_ERR_LOG <<< "$line"
+}
+
+check_media_err_baseline() {
+    local val=${1:-$LAST_SMART_MEDIA_ERR}
+    if [[ -z $val || $val == -1 ]]; then
+        return 0
+    fi
+    if (( val > SMART_MEDIA_ERR_BASELINE )); then
+        err "严重告警：Media and Data Integrity Errors 已从基线 $SMART_MEDIA_ERR_BASELINE 上升至 $val！"
+        err "请立即停止向该盘写入重要数据，并检查已有数据是否完整！"
+        MEDIA_ALERT_SHOWN=1
+        return 1
+    fi
+    return 0
+}
+
+# 启动单次提权的 SMART 后台温控轮询进程（整个命令期间最多只触发一次 run0）
+start_thermal_watcher() {
+    local disk=$1
+    TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/cold-disk.XXXXXX")
+    WATCHER_LOG="$TMP_DIR/smart.log"
+    WATCHER_STOP="$TMP_DIR/stop"
+    : > "$WATCHER_LOG"
+
+    info "启动 SMART 温控监测（暂停阈值 ${TEMP_PAUSE_C}°C / 恢复阈值 ${TEMP_RESUME_C}°C / 间隔 ${TEMP_POLL_SEC}s）..."
+    # 以普通用户身份重定向 stdout 到 $WATCHER_LOG，文件归属普通用户；
+    # 根进程每秒检测父 PID 与停止标记文件，父进程退出时自动收尾，无需 root kill。
+    run0 bash -c '
+        disk=$1; poll=$2; parent_pid=$3; stop_file=$4
+        while [[ ! -e $stop_file ]] && kill -0 "$parent_pid" 2>/dev/null; do
+            out=$(smartctl -a "$disk" 2>/dev/null || true)
+            awk -v ts="$(date +%s)" '\''
+                /^Temperature:[[:space:]]+/ { comp=$2 }
+                /^Temperature Sensor 1:[[:space:]]+/ { s1=$4 }
+                /^Media and Data Integrity Errors:[[:space:]]+/ { gsub(/,/, "", $6); media=$6 }
+                /^Unsafe Shutdowns:[[:space:]]+/ { gsub(/,/, "", $3); unsafe=$3 }
+                END {
+                    if (comp == "") comp = -1
+                    if (s1 == "") s1 = comp
+                    if (media == "") media = -1
+                    if (unsafe == "") unsafe = -1
+                    printf "%s %s %s %s %s\n", ts, comp, s1, media, unsafe
+                }
+            '\'' <<< "$out"
+            for ((i = 0; i < poll; i++)); do
+                [[ -e $stop_file ]] && exit 0
+                kill -0 "$parent_pid" 2>/dev/null || exit 0
+                sleep 1
+            done
+        done
+    ' _ "$disk" "$TEMP_POLL_SEC" "$$" "$WATCHER_STOP" >> "$WATCHER_LOG" 2>/dev/null &
+    WATCHER_PID=$!
+
+    # 等待首次 SMART 采样就绪（最多 15 秒）
+    local tries=0
+    while (( tries < 30 )); do
+        if [[ -s $WATCHER_LOG ]]; then
+            read_latest_watcher
+            if [[ -n $LAST_SMART_COMP && $LAST_SMART_COMP != -1 ]]; then
+                local cur_max
+                cur_max=$(max_int "$LAST_SMART_COMP" "$LAST_SMART_S1")
+                (( cur_max > PEAK_TEMP_C )) && PEAK_TEMP_C=$cur_max
+                info "当前温度：Sensor1=${LAST_SMART_S1}°C，Composite=${LAST_SMART_COMP}°C，介质错误=${LAST_SMART_MEDIA_ERR}（基线 ${SMART_MEDIA_ERR_BASELINE}）"
+                check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+                return 0
+            fi
+        fi
+        if ! kill -0 "$WATCHER_PID" 2>/dev/null; then
+            warn 'SMART 温控监测未能启动，将在无自动温控暂停状态下继续。'
+            WATCHER_PID=""
+            return 0
+        fi
+        sleep 0.5
+        ((tries += 1))
+    done
+    warn '等待首次 SMART 采样超时，将继续执行。'
+    return 0
+}
+
+stop_thermal_watcher() {
+    if [[ -n $WATCHER_STOP ]]; then
+        : > "$WATCHER_STOP" 2>/dev/null || true
+    fi
+    if [[ -n $WATCHER_PID ]]; then
+        wait "$WATCHER_PID" 2>/dev/null || true
+        WATCHER_PID=""
+    fi
+    read_latest_watcher || true
+}
+
+read_latest_watcher() {
+    [[ -n $WATCHER_LOG && -s $WATCHER_LOG ]] || return 1
+    local line ts comp s1 media unsafe
+    line=$(tail -n 1 "$WATCHER_LOG" 2>/dev/null || true)
+    [[ -n $line ]] || return 1
+    read -r ts comp s1 media unsafe <<< "$line"
+    LAST_SMART_COMP=$comp
+    LAST_SMART_S1=$s1
+    LAST_SMART_MEDIA_ERR=$media
+    LAST_SMART_UNSAFE=$unsafe
+    return 0
+}
+
+max_int() {
+    if (( $1 >= $2 )); then
+        printf '%d\n' "$1"
+    else
+        printf '%d\n' "$2"
+    fi
+}
+
+wait_for_cooldown_if_hot() {
+    [[ -n $WATCHER_PID ]] || return 0
+    read_latest_watcher || return 0
+    [[ $LAST_SMART_COMP != -1 ]] || return 0
+    local cur_max
+    cur_max=$(max_int "$LAST_SMART_COMP" "$LAST_SMART_S1")
+    if (( cur_max < TEMP_PAUSE_C )); then
+        return 0
+    fi
+    warn "开始前温度已达 ${cur_max}°C（>= ${TEMP_PAUSE_C}°C），先等待降温至 ${TEMP_RESUME_C}°C..."
+    while (( cur_max > TEMP_RESUME_C )); do
+        sleep 3
+        read_latest_watcher || break
+        cur_max=$(max_int "$LAST_SMART_COMP" "$LAST_SMART_S1")
+        printf '\r%s[降温中]%s Sensor1=%s°C Composite=%s°C (目标 <= %s°C)   ' \
+            "$C_YELLOW" "$C_RESET" "$LAST_SMART_S1" "$LAST_SMART_COMP" "$TEMP_RESUME_C" >&2
+    done
+    printf '\n' >&2
+    ok "温度已降至 ${cur_max}°C，开始执行。"
+}
+
+# 在温控守卫下运行耗时任务（支持对 rsync/par2 及其子进程 SIGSTOP/SIGCONT）
+run_with_thermal_guard() {
+    local label=$1
+    shift
+
+    if [[ -z $WATCHER_PID ]]; then
+        "$@"
+        return $?
+    fi
+
+    wait_for_cooldown_if_hot
+    "$@" &
+    CURRENT_WORKER_PID=$!
+    CURRENT_WORKER_PAUSED=0
+
+    local warned_high=0
+    local rc=0
+
+    while kill -0 "$CURRENT_WORKER_PID" 2>/dev/null; do
+        if read_latest_watcher && [[ $LAST_SMART_COMP != -1 ]]; then
+            local cur_max
+            cur_max=$(max_int "$LAST_SMART_COMP" "$LAST_SMART_S1")
+            (( cur_max > PEAK_TEMP_C )) && PEAK_TEMP_C=$cur_max
+
+            if (( ! MEDIA_ALERT_SHOWN )) && [[ $LAST_SMART_MEDIA_ERR != -1 ]] && (( LAST_SMART_MEDIA_ERR > SMART_MEDIA_ERR_BASELINE )); then
+                printf '\n' >&2
+                check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+            fi
+
+            if (( ! CURRENT_WORKER_PAUSED )); then
+                if (( cur_max >= TEMP_PAUSE_C )); then
+                    pkill -STOP -P "$CURRENT_WORKER_PID" 2>/dev/null || true
+                    kill -STOP "$CURRENT_WORKER_PID" 2>/dev/null || true
+                    CURRENT_WORKER_PAUSED=1
+                    ((THERMAL_PAUSES += 1))
+                    printf '\n' >&2
+                    warn "[$label] 温度达到 ${cur_max}°C（Sensor1=${LAST_SMART_S1}°C, Comp=${LAST_SMART_COMP}°C >= ${TEMP_PAUSE_C}°C），已自动暂停，等待降温至 ${TEMP_RESUME_C}°C..."
+                elif (( cur_max >= TEMP_WARN_C && ! warned_high )); then
+                    printf '\n' >&2
+                    warn "[$label] 温度偏高：${cur_max}°C（警戒线 ${TEMP_WARN_C}°C，${TEMP_PAUSE_C}°C 将自动暂停）"
+                    warned_high=1
+                elif (( cur_max < TEMP_WARN_C - 3 )); then
+                    warned_high=0
+                fi
+            else
+                if (( cur_max <= TEMP_RESUME_C )); then
+                    printf '\n' >&2
+                    ok "[$label] 温度已降至 ${cur_max}°C（<= ${TEMP_RESUME_C}°C），恢复执行。"
+                    pkill -CONT -P "$CURRENT_WORKER_PID" 2>/dev/null || true
+                    kill -CONT "$CURRENT_WORKER_PID" 2>/dev/null || true
+                    CURRENT_WORKER_PAUSED=0
+                    warned_high=0
+                else
+                    printf '\r%s[温控暂停]%s Sensor1=%s°C Composite=%s°C (等待 <= %s°C)   ' \
+                        "$C_YELLOW" "$C_RESET" "$LAST_SMART_S1" "$LAST_SMART_COMP" "$TEMP_RESUME_C" >&2
+                fi
+            fi
+        fi
+        sleep 2
+    done
+
+    wait "$CURRENT_WORKER_PID" || rc=$?
+    CURRENT_WORKER_PID=""
+    CURRENT_WORKER_PAUSED=0
+    return "$rc"
+}
+
+# 路径规范化与数据集键生成
+normalize_relpath() {
+    local p=$1
+    p=${p#/}
+    p=${p#./}
+    while [[ $p == */ ]]; do p=${p%/}; done
+    if [[ -z $p || $p == "." || $p == ".." || $p == *"../"* || $p == *"/.." || $p == "$PAR2_META_DIR" || $p == "$PAR2_META_DIR/"* || $p == "lost+found" || $p == "lost+found/"* ]]; then
+        err "非法或保留的目标相对路径：$1"
+        exit 1
+    fi
+    printf '%s\n' "$p"
+}
+
+dataset_key_for() {
+    local rel=$1
+    local hash slug
+    hash=$(printf '%s' "$rel" | sha256sum | cut -c1-8)
+    slug=$(printf '%s' "$rel" | tr '/ ' '__' | tr -cd '[:alnum:]_.-')
+    slug=${slug:0:32}
+    [[ -n $slug ]] || slug="dataset"
+    printf '%s-%s\n' "$slug" "$hash"
+}
+
+# 根据数据总量与文件数动态选择 PAR2 块数，兼顾小数据集低开销与 PAR2 块数上下限
+choose_par2_block_count() {
+    local total_bytes=$1
+    local file_count=${2:-1}
+    local blocks=$PAR2_BLOCK_COUNT
+    if (( total_bytes < 1048576 && blocks > 20 )); then
+        blocks=20
+    elif (( total_bytes < 10485760 && blocks > 100 )); then
+        blocks=100
+    elif (( total_bytes < 104857600 && blocks > 500 )); then
+        blocks=500
+    fi
+    # PAR2 要求数据块数不得小于非空文件数；留 25% 余量防止同片内文件大小不均导致块尺寸膨胀
+    local min_blocks=$(( file_count + file_count / 4 ))
+    (( min_blocks < file_count )) && min_blocks=$file_count
+    (( blocks < min_blocks )) && blocks=$min_blocks
+    (( blocks > 32768 )) && blocks=32768
+    printf '%d\n' "$blocks"
+}
+
+# 列出某个数据集目录下的全部主 PAR2 索引文件（兼容单集与多分片）
+list_par2_archives_for_set() {
+    local set_dir=$1
+    if [[ -f "$set_dir/recovery.par2" ]]; then
+        printf '%s\n' "$set_dir/recovery.par2"
+        return 0
+    fi
+    local f base
+    for f in "$set_dir"/shard-*.par2; do
+        [[ -f $f ]] || continue
+        base=$(basename "$f")
+        if [[ $base =~ ^shard-[0-9]+\.par2$ ]]; then
+            printf '%s\n' "$f"
+        fi
+    done
+}
+
+# 读取/保存上次全盘校验记录（盘内与本机状态双写）
+load_state_file() {
+    local f=$1
+    LAST_VERIFY_EPOCH=""
+    LAST_VERIFY_DATE=""
+    LAST_VERIFY_MEDIA_ERR=""
+    if [[ -f $f ]]; then
+        # shellcheck disable=SC1090
+        source "$f"
+    fi
+}
+
+save_verify_state() {
+    local now_epoch now_date media_err
+    now_epoch=$(date +%s)
+    now_date=$(date '+%Y-%m-%d %H:%M:%S %z')
+    media_err=${LAST_SMART_MEDIA_ERR:--1}
+
+    local content
+    content=$(cat <<EOF
+LAST_VERIFY_EPOCH=$now_epoch
+LAST_VERIFY_DATE="$now_date"
+LAST_VERIFY_MEDIA_ERR=$media_err
+LAST_VERIFY_PEAK_TEMP=$PEAK_TEMP_C
+EOF
+)
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$content" > "$LOCAL_STATE_FILE"
+    if [[ -n $MOUNT_DIR && -d $MOUNT_DIR ]]; then
+        mkdir -p "$MOUNT_DIR/$PAR2_META_DIR"
+        printf '%s\n' "$content" > "$MOUNT_DIR/$PAR2_META_DIR/state.env"
+    fi
+}
+
+print_verify_age_notice() {
+    local state_src=""
+    if [[ -n $MOUNT_DIR && -f "$MOUNT_DIR/$PAR2_META_DIR/state.env" ]]; then
+        state_src="$MOUNT_DIR/$PAR2_META_DIR/state.env"
+    elif [[ -f $LOCAL_STATE_FILE ]]; then
+        state_src="$LOCAL_STATE_FILE"
+    fi
+
+    if [[ -z $state_src ]]; then
+        warn "尚未记录全盘校验时间；写入数据后请运行 cold-disk verify，之后每 ${VERIFY_REMIND_DAYS} 天通电校验一次。"
+        return 0
+    fi
+
+    load_state_file "$state_src"
+    if [[ -z ${LAST_VERIFY_EPOCH:-} ]]; then
+        warn "校验状态记录缺失，建议运行 cold-disk verify。"
+        return 0
+    fi
+
+    local now days
+    now=$(date +%s)
+    days=$(( (now - LAST_VERIFY_EPOCH) / 86400 ))
+    if (( days >= VERIFY_REMIND_DAYS )); then
+        warn "距离上次全盘校验（${LAST_VERIFY_DATE}）已过去 ${days} 天（超过提醒周期 ${VERIFY_REMIND_DAYS} 天），建议尽快运行 cold-disk verify 刷新闪存电荷并核对完整性！"
+    else
+        ok "上次全盘校验：${LAST_VERIFY_DATE}（${days} 天前，提醒周期 ${VERIFY_REMIND_DAYS} 天）"
+    fi
+}
+
+# 为单个盘内数据集生成 SHA256SUMS 和 PAR2 恢复卷（文件数超限时自动按大小排序分片）
+seal_dataset() {
+    local rel=$1
+    local redundancy=${2:-$PAR2_REDUNDANCY}
+    rel=$(normalize_relpath "$rel")
+
+    local full_target="$MOUNT_DIR/$rel"
+    if [[ ! -e $full_target ]]; then
+        err "盘内目标不存在：$rel"
+        return 1
+    fi
+
+    local key set_dir
+    key=$(dataset_key_for "$rel")
+    set_dir="$MOUNT_DIR/$PAR2_META_DIR/sets/$key"
+    mkdir -p "$set_dir"
+
+    info "正在为「$rel」生成校验清单与 ${redundancy}% PAR2 冗余恢复卷..."
+    rm -f "$set_dir"/recovery*.par2 "$set_dir"/shard-*.par2 "$set_dir"/shard-*.list \
+        "$set_dir/SHA256SUMS" "$set_dir/files.list" "$set_dir/meta.env" \
+        "$set_dir/.all_files.null" "$set_dir/.nonempty_sized.null"
+
+    local all_files_null="$set_dir/.all_files.null"
+    local nonempty_sized_null="$set_dir/.nonempty_sized.null"
+
+    (
+        cd "$MOUNT_DIR"
+        if [[ -f $rel ]]; then
+            printf '%s\0' "$rel" > "$all_files_null"
+            find "$rel" -maxdepth 0 -type f -size +0c -printf '%s\t%p\0' > "$nonempty_sized_null"
+        else
+            find "$rel" -type f -print0 | LC_ALL=C sort -z > "$all_files_null"
+            find "$rel" -type f -size +0c -printf '%s\t%p\0' | LC_ALL=C sort -z -n -t $'\t' -k1,1 > "$nonempty_sized_null"
+        fi
+    )
+
+    local total_files nonempty_files total_bytes=0
+    total_files=$(tr -cd '\0' < "$all_files_null" | wc -c)
+    nonempty_files=$(tr -cd '\0' < "$nonempty_sized_null" | wc -c)
+
+    if (( total_files == 0 )); then
+        rm -f "$all_files_null" "$nonempty_sized_null"
+        warn "「$rel」下没有任何普通文件，已跳过封存。"
+        rm -rf "$set_dir"
+        return 0
+    fi
+
+    # 生成 SHA256SUMS（覆盖包括 0 字节文件在内的全部文件）
+    info "[$rel] 计算 SHA-256（共 ${total_files} 个文件）..."
+    run_with_thermal_guard "sha256:$rel" bash -c '
+        mount_dir=$1; null_list=$2; out_file=$3
+        cd "$mount_dir"
+        xargs -0 -r sha256sum < "$null_list" > "$out_file"
+    ' _ "$MOUNT_DIR" "$all_files_null" "$set_dir/SHA256SUMS"
+    rm -f "$all_files_null"
+
+    local max_per_shard=$PAR2_MAX_FILES_PER_SHARD
+    (( max_per_shard < 1 )) && max_per_shard=1000
+    (( max_per_shard > 25000 )) && max_per_shard=25000
+
+    local blocks=0
+    local shard_count=0
+
+    if (( nonempty_files == 0 )); then
+        warn "「$rel」仅包含 0 字节文件，已写入 SHA256SUMS，无需 PAR2 恢复卷。"
+    elif (( nonempty_files <= max_per_shard )); then
+        shard_count=1
+        : > "$set_dir/files.list"
+        exec 3> "$set_dir/files.list"
+        local sz f
+        while IFS=$'\t' read -r -d '' sz f; do
+            printf '%s\n' "$f" >&3
+            ((total_bytes += sz))
+        done < "$nonempty_sized_null"
+        exec 3>&-
+
+        blocks=$(choose_par2_block_count "$total_bytes" "$nonempty_files")
+        info "[$rel] 生成 PAR2 恢复卷（非空文件 ${nonempty_files} 个，$(numfmt --to=iec-i --suffix=B "$total_bytes")，冗余 ${redundancy}%，块数 ${blocks}）..."
+        run_with_thermal_guard "par2:$rel" bash -c '
+            mount_dir=$1; par_file=$2; list_file=$3; red=$4; blk=$5; thr=$6; fthr=$7
+            cd "$mount_dir"
+            par2 create -q -q -B "$mount_dir" -r"$red" -b"$blk" -n1 -t"$thr" -T"$fthr" -- "$par_file" "@$list_file"
+        ' _ "$MOUNT_DIR" "$set_dir/recovery.par2" "$set_dir/files.list" \
+            "$redundancy" "$blocks" "$PAR2_THREADS" "$PAR2_FILE_THREADS"
+    else
+        # 按大小排序后切分分片，保持每片内文件体积接近，控制冗余体积与计算耗时
+        shard_count=$(( (nonempty_files + max_per_shard - 1) / max_per_shard ))
+        info "[$rel] 非空文件数 ${nonempty_files} 超过单片上限 ${max_per_shard}，将按大小排序自动分为 ${shard_count} 个 PAR2 分片处理..."
+
+        local -a shard_files_cnt=() shard_bytes_sum=()
+        local cur_shard=1 cur_cnt=0 cur_bytes=0 idx_str sz f
+        idx_str=$(printf '%04d' "$cur_shard")
+        exec 3> "$set_dir/shard-${idx_str}.list"
+
+        while IFS=$'\t' read -r -d '' sz f; do
+            if (( cur_cnt >= max_per_shard )); then
+                exec 3>&-
+                shard_files_cnt+=("$cur_cnt")
+                shard_bytes_sum+=("$cur_bytes")
+                ((cur_shard += 1))
+                cur_cnt=0
+                cur_bytes=0
+                idx_str=$(printf '%04d' "$cur_shard")
+                exec 3> "$set_dir/shard-${idx_str}.list"
+            fi
+            printf '%s\n' "$f" >&3
+            ((cur_cnt += 1))
+            ((cur_bytes += sz))
+            ((total_bytes += sz))
+        done < "$nonempty_sized_null"
+        exec 3>&-
+        shard_files_cnt+=("$cur_cnt")
+        shard_bytes_sum+=("$cur_bytes")
+        shard_count=${#shard_files_cnt[@]}
+
+        local i s_cnt s_bytes s_blk
+        for (( i = 0; i < shard_count; i++ )); do
+            idx_str=$(printf '%04d' $((i + 1)))
+            s_cnt=${shard_files_cnt[$i]}
+            s_bytes=${shard_bytes_sum[$i]}
+            s_blk=$(choose_par2_block_count "$s_bytes" "$s_cnt")
+            (( s_blk > blocks )) && blocks=$s_blk
+            info "[$rel] 生成 PAR2 分片 $((i + 1))/${shard_count}（${s_cnt} 个文件，$(numfmt --to=iec-i --suffix=B "$s_bytes")，冗余 ${redundancy}%，块数 ${s_blk}）..."
+            run_with_thermal_guard "par2:$rel#$((i + 1))/$shard_count" bash -c '
+                mount_dir=$1; par_file=$2; list_file=$3; red=$4; blk=$5; thr=$6; fthr=$7
+                cd "$mount_dir"
+                par2 create -q -q -B "$mount_dir" -r"$red" -b"$blk" -n1 -t"$thr" -T"$fthr" -- "$par_file" "@$list_file"
+            ' _ "$MOUNT_DIR" "$set_dir/shard-${idx_str}.par2" "$set_dir/shard-${idx_str}.list" \
+                "$redundancy" "$s_blk" "$PAR2_THREADS" "$PAR2_FILE_THREADS"
+        done
+    fi
+
+    rm -f "$nonempty_sized_null"
+
+    printf '%s\n' "$rel" > "$set_dir/target.txt"
+    cat > "$set_dir/meta.env" <<EOF
+DATASET_TARGET="$rel"
+SEALED_AT="$(date '+%Y-%m-%d %H:%M:%S %z')"
+SEALED_EPOCH=$(date +%s)
+TOTAL_FILES=$total_files
+NONEMPTY_FILES=$nonempty_files
+TOTAL_BYTES=$total_bytes
+PAR2_REDUNDANCY_USED=$redundancy
+PAR2_BLOCKS_USED=$blocks
+PAR2_SHARDS=$shard_count
+EOF
+
+    ok "「$rel」封存完成（${total_files} 个文件，$(numfmt --to=iec-i --suffix=B "$total_bytes")，PAR2 冗余 ${redundancy}%，分片 ${shard_count} 组）。"
+}
+
+verify_one_set() {
+    local set_dir=$1
+    local rel
+    rel=$(<"$set_dir/target.txt")
+    local failed=0
+
+    info "校验数据集：「$rel」"
+    if [[ -f "$set_dir/SHA256SUMS" ]]; then
+        if run_with_thermal_guard "sha256-verify:$rel" bash -c '
+            cd "$1" && sha256sum -c --quiet "$2"
+        ' _ "$MOUNT_DIR" "$set_dir/SHA256SUMS"; then
+            ok "[$rel] SHA-256 全部通过。"
+        else
+            err "[$rel] SHA-256 校验发现异常！"
+            failed=1
+        fi
+    fi
+
+    local -a archives=()
+    mapfile -t archives < <(list_par2_archives_for_set "$set_dir")
+    local total_shards=${#archives[@]}
+
+    if (( total_shards == 1 )); then
+        if run_with_thermal_guard "par2-verify:$rel" par2 verify -q -q -B "$MOUNT_DIR" -- "${archives[0]}"; then
+            ok "[$rel] PAR2 数据块与恢复卷校验通过。"
+        else
+            err "[$rel] PAR2 校验失败！可尝试执行：cold-disk repair \"$rel\""
+            failed=1
+        fi
+    elif (( total_shards > 1 )); then
+        local bad_shards=0 idx=0 arch
+        for arch in "${archives[@]}"; do
+            ((idx += 1))
+            if ! run_with_thermal_guard "par2-verify:$rel#$idx/$total_shards" par2 verify -q -q -B "$MOUNT_DIR" -- "$arch"; then
+                err "[$rel] PAR2 分片 ${idx}/${total_shards}（$(basename "$arch")）校验失败！"
+                ((bad_shards += 1))
+                failed=1
+            fi
+        done
+        if (( bad_shards == 0 )); then
+            ok "[$rel] PAR2 全部 ${total_shards} 个分片校验通过。"
+        else
+            err "[$rel] PAR2 共 ${bad_shards}/${total_shards} 个分片异常！可尝试执行：cold-disk repair \"$rel\""
+        fi
+    fi
+
+    return "$failed"
+}
+
+list_unsealed_top_items() {
+    local sets_root="$MOUNT_DIR/$PAR2_META_DIR/sets"
+    declare -A sealed_tops=()
+    local d rel top
+    if [[ -d $sets_root ]]; then
+        for d in "$sets_root"/*; do
+            [[ -f "$d/target.txt" ]] || continue
+            rel=$(<"$d/target.txt")
+            top=${rel%%/*}
+            sealed_tops["$top"]=1
+        done
+    fi
+
+    local entry name
+    for entry in "$MOUNT_DIR"/*; do
+        [[ -e $entry ]] || continue
+        name=$(basename "$entry")
+        case "$name" in
+            lost+found|"$PAR2_META_DIR"|.Trash-*) continue ;;
+        esac
+        if [[ -z ${sealed_tops["$name"]:-} ]]; then
+            printf '%s\n' "$name"
+        fi
+    done
+}
+
+# ==================== 子命令实现 ====================
+
+cmd_config() {
+    printf '%s配置文件路径：%s%s\n' "$C_BOLD" "$C_RESET" "$CONFIG_FILE"
+    [[ -f $CONFIG_FILE ]] || warn '配置文件不存在，当前使用内置默认值。'
+    cat <<EOF
+DISK_UUID                = $DISK_UUID
+DISK_LABEL               = $DISK_LABEL
+USB_VID:USB_PID          = ${USB_VID}:${USB_PID}
+BWLIMIT_KB               = ${BWLIMIT_KB} KiB/s
+TEMP_WARN_C              = ${TEMP_WARN_C} °C
+TEMP_PAUSE_C             = ${TEMP_PAUSE_C} °C
+TEMP_RESUME_C            = ${TEMP_RESUME_C} °C
+TEMP_POLL_SEC            = ${TEMP_POLL_SEC} s
+PAR2_REDUNDANCY          = ${PAR2_REDUNDANCY}%
+PAR2_BLOCK_COUNT         = ${PAR2_BLOCK_COUNT} (按数据量与文件数自适应)
+PAR2_MAX_FILES_PER_SHARD = ${PAR2_MAX_FILES_PER_SHARD} (超出自动分片)
+PAR2_THREADS/FILE_THR    = ${PAR2_THREADS} / ${PAR2_FILE_THREADS}
+SMART_MEDIA_ERR_BASELINE = ${SMART_MEDIA_ERR_BASELINE}
+VERIFY_REMIND_DAYS       = ${VERIFY_REMIND_DAYS} 天
+EJECT_SETTLE_SEC         = ${EJECT_SETTLE_SEC} s
+EOF
+}
+
+cmd_mount() {
+    ensure_mounted
+    ok "冷备盘已挂载：$PART_DEV -> $MOUNT_DIR"
+    findmnt -o SOURCE,TARGET,FSTYPE,OPTIONS "$MOUNT_DIR"
+    print_verify_age_notice
+}
+
+cmd_status() {
+    local skip_smart=0
+    while (($#)); do
+        case "$1" in
+            --no-smart|--no-thermal) skip_smart=1; shift ;;
+            *) err "未知参数：$1"; exit 1 ;;
+        esac
+    done
+
+    if ! resolve_device; then
+        warn "冷备盘未插入（UUID=$DISK_UUID）。"
+        print_verify_age_notice
+        return 0
+    fi
+
+    printf '%s=== 冷备盘状态 ===%s\n' "$C_BOLD" "$C_RESET"
+    printf '分区设备   : %s (父盘: %s, UUID: %s)\n' "$PART_DEV" "$PARENT_DISK" "$DISK_UUID"
+    if [[ -n $MOUNT_DIR ]]; then
+        printf '挂载状态   : 已挂载 -> %s\n' "$MOUNT_DIR"
+        df -hT "$MOUNT_DIR" | awk 'NR==2 {printf "容量使用   : 已用 %s / 总计 %s (可用 %s, %s)\n", $4, $3, $5, $6}'
+        printf '挂载选项   : %s\n' "$(findmnt -nr -o OPTIONS --target "$MOUNT_DIR")"
+    else
+        printf '挂载状态   : 未挂载（运行 cold-disk mount 挂载）\n'
+    fi
+
+    local usb_dir
+    if usb_dir=$(find_usb_sysfs); then
+        local spd pwr ctrl rot
+        spd=$(<"$usb_dir/speed")
+        pwr=$(<"$usb_dir/bMaxPower")
+        ctrl=$(<"$usb_dir/power/control")
+        rot=$(<"/sys/block/$(basename "$PARENT_DISK")/queue/rotational")
+        printf 'USB 链路   : %s Mbps, bMaxPower=%s, power/control=%s, rotational=%s\n' "$spd" "$pwr" "$ctrl" "$rot"
+        if (( spd <= 480 )); then
+            warn "当前运行在 USB 2.0（480 Mbps / 500 mA），已默认限速 ${BWLIMIT_KB} KiB/s 以降低功耗与发热。"
+        fi
+        if [[ $ctrl != on ]]; then
+            warn "USB power/control 当前为 $ctrl（预期为 on），请检查 TLP 与 udev 规则。"
+        fi
+    fi
+
+    if (( ! skip_smart )); then
+        if read_smart_once "$PARENT_DISK"; then
+            printf 'SMART 温度 : Sensor1=%s°C, Composite=%s°C（暂停阈值 %s°C）\n' \
+                "$LAST_SMART_S1" "$LAST_SMART_COMP" "$TEMP_PAUSE_C"
+            printf 'SMART 寿命 : Percentage Used=%s, Available Spare=%s, Unsafe Shutdowns=%s\n' \
+                "$LAST_SMART_PCT" "$LAST_SMART_SPARE" "$LAST_SMART_UNSAFE"
+            printf 'SMART 错误 : Media and Data Integrity Errors=%s（基线 %s）, Error Log=%s\n' \
+                "$LAST_SMART_MEDIA_ERR" "$SMART_MEDIA_ERR_BASELINE" "$LAST_SMART_ERR_LOG"
+            check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+        fi
+    fi
+
+    if [[ -n $MOUNT_DIR ]]; then
+        local sets_root="$MOUNT_DIR/$PAR2_META_DIR/sets"
+        local count=0
+        if [[ -d $sets_root ]]; then
+            for d in "$sets_root"/*; do
+                [[ -f "$d/target.txt" ]] && ((count += 1))
+            done
+        fi
+        printf 'PAR2 数据集: 已保护 %d 组\n' "$count"
+        local unsealed
+        unsealed=$(list_unsealed_top_items || true)
+        if [[ -n $unsealed ]]; then
+            warn "发现尚未生成 PAR2 保护的顶层项目（可用 cold-disk seal 补封）："
+            while IFS= read -r item; do
+                [[ -n $item ]] && printf '  - %s\n' "$item"
+            done <<< "$unsealed"
+        fi
+    fi
+
+    print_verify_age_notice
+}
+
+cmd_list() {
+    ensure_mounted
+    local sets_root="$MOUNT_DIR/$PAR2_META_DIR/sets"
+    local found=0
+    if [[ -d $sets_root ]]; then
+        printf '%-26s  %8s  %10s  %5s  %4s  %s\n' '数据集路径' '文件数' '大小' '冗余' '分片' '封存时间'
+        printf '%-26s  %8s  %10s  %5s  %4s  %s\n' '--------------------------' '--------' '----------' '-----' '----' '-------------------------'
+        local d
+        for d in "$sets_root"/*; do
+            [[ -f "$d/meta.env" ]] || continue
+            found=1
+            local DATASET_TARGET="" SEALED_AT="" TOTAL_FILES=0 TOTAL_BYTES=0 PAR2_REDUNDANCY_USED=0 PAR2_SHARDS=1
+            # shellcheck disable=SC1090
+            source "$d/meta.env"
+            printf '%-26s  %8d  %10s  %4d%%  %4d  %s\n' \
+                "$DATASET_TARGET" "$TOTAL_FILES" "$(numfmt --to=iec-i --suffix=B "$TOTAL_BYTES")" \
+                "$PAR2_REDUNDANCY_USED" "$PAR2_SHARDS" "$SEALED_AT"
+        done
+    fi
+    (( found )) || info '当前还没有已封存的 PAR2 数据集。'
+
+    local unsealed
+    unsealed=$(list_unsealed_top_items || true)
+    if [[ -n $unsealed ]]; then
+        printf '\n'
+        warn '以下顶层项目尚未封存 PAR2：'
+        while IFS= read -r item; do
+            [[ -n $item ]] && printf '  - %s\n' "$item"
+        done <<< "$unsealed"
+    fi
+}
+
+cmd_put() {
+    require_cmds rsync par2 sha256sum
+    local dest_rel="" bwlimit="$BWLIMIT_KB" do_par2=1 do_thermal=1 dry_run=0 do_delete=0
+    local redundancy="$PAR2_REDUNDANCY"
+    local sources=()
+
+    while (($#)); do
+        case "$1" in
+            -d|--dest) dest_rel=${2:?--dest 需要目录参数}; shift 2 ;;
+            --bwlimit) bwlimit=${2:?--bwlimit 需要数值（KiB/s）}; shift 2 ;;
+            --redundancy) redundancy=${2:?--redundancy 需要百分比数值}; shift 2 ;;
+            --delete) do_delete=1; shift ;;
+            --no-par2) do_par2=0; shift ;;
+            --no-thermal) do_thermal=0; shift ;;
+            -n|--dry-run) dry_run=1; shift ;;
+            --) shift; sources+=("$@"); break ;;
+            -*) err "未知选项：$1"; exit 1 ;;
+            *) sources+=("$1"); shift ;;
+        esac
+    done
+
+    if (( ${#sources[@]} == 0 )); then
+        err '用法：cold-disk put [--dest 盘内目录] [--bwlimit KiB/s] [--delete] [--no-par2] [-n|--dry-run] <源路径...>'
+        exit 1
+    fi
+
+    local src
+    for src in "${sources[@]}"; do
+        [[ -e $src ]] || { err "源路径不存在：$src"; exit 1; }
+    done
+
+    ensure_mounted
+
+    if (( ! dry_run && do_thermal )); then
+        start_thermal_watcher "$PARENT_DISK"
+    fi
+
+    local rsync_opts=(-aH --info=progress2 --partial "--bwlimit=$bwlimit")
+    (( do_delete )) && rsync_opts+=(--delete)
+    (( dry_run )) && rsync_opts+=(--dry-run -v)
+
+    local datasets_to_seal=()
+
+    if [[ -n $dest_rel ]]; then
+        dest_rel=$(normalize_relpath "$dest_rel")
+        local dest_abs="$MOUNT_DIR/$dest_rel"
+        (( dry_run )) || mkdir -p "$dest_abs"
+        info "限速同步（${bwlimit} KiB/s）-> $dest_abs"
+        if (( ${#sources[@]} == 1 )) && [[ -d ${sources[0]} ]]; then
+            local s_clean="${sources[0]%/}"
+            run_with_thermal_guard "rsync:$dest_rel" rsync "${rsync_opts[@]}" -- "$s_clean/" "$dest_abs/"
+        else
+            local clean_srcs=()
+            for src in "${sources[@]}"; do clean_srcs+=("${src%/}"); done
+            run_with_thermal_guard "rsync:$dest_rel" rsync "${rsync_opts[@]}" -- "${clean_srcs[@]}" "$dest_abs/"
+        fi
+        datasets_to_seal+=("$dest_rel")
+    else
+        for src in "${sources[@]}"; do
+            local s_clean
+            s_clean=$(realpath -sm -- "$src")
+            local base
+            base=$(basename -- "$s_clean")
+            base=$(normalize_relpath "$base")
+            info "限速同步（${bwlimit} KiB/s）：$s_clean -> $MOUNT_DIR/$base"
+            run_with_thermal_guard "rsync:$base" rsync "${rsync_opts[@]}" -- "$s_clean" "$MOUNT_DIR/"
+            datasets_to_seal+=("$base")
+        done
+    fi
+
+    if (( dry_run )); then
+        ok '演练模式（--dry-run）完成，未写入任何文件。'
+        return 0
+    fi
+
+    info '同步缓存落盘（sync）...'
+    sync
+
+    if (( do_par2 )); then
+        local ds
+        for ds in "${datasets_to_seal[@]}"; do
+            seal_dataset "$ds" "$redundancy"
+        done
+        sync
+    fi
+
+    stop_thermal_watcher
+    printf '\n'
+    ok "写入流程完成！本次峰值温度：${PEAK_TEMP_C}°C，自动温控暂停次数：${THERMAL_PAUSES}。"
+    if [[ -n $LAST_SMART_MEDIA_ERR && $LAST_SMART_MEDIA_ERR != -1 ]]; then
+        info "写入后 SMART Media and Data Integrity Errors = ${LAST_SMART_MEDIA_ERR}（基线 ${SMART_MEDIA_ERR_BASELINE}）"
+        check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+    fi
+    info '如需拔盘，请务必运行：cold-disk eject'
+}
+
+cmd_seal() {
+    require_cmds par2 sha256sum
+    local do_thermal=1 do_all=0 redundancy="$PAR2_REDUNDANCY"
+    local targets=()
+
+    while (($#)); do
+        case "$1" in
+            --all) do_all=1; shift ;;
+            --redundancy) redundancy=${2:?--redundancy 需要百分比数值}; shift 2 ;;
+            --no-thermal) do_thermal=0; shift ;;
+            -*) err "未知选项：$1"; exit 1 ;;
+            *) targets+=("$1"); shift ;;
+        esac
+    done
+
+    ensure_mounted
+
+    if (( do_all )); then
+        local entry name
+        for entry in "$MOUNT_DIR"/*; do
+            [[ -e $entry ]] || continue
+            name=$(basename "$entry")
+            case "$name" in
+                lost+found|"$PAR2_META_DIR"|.Trash-*) continue ;;
+            esac
+            targets+=("$name")
+        done
+    fi
+
+    if (( ${#targets[@]} == 0 )); then
+        err '用法：cold-disk seal [--all] [--redundancy %] <盘内相对路径...>'
+        exit 1
+    fi
+
+    (( do_thermal )) && start_thermal_watcher "$PARENT_DISK"
+
+    local t
+    for t in "${targets[@]}"; do
+        seal_dataset "$t" "$redundancy"
+    done
+    sync
+
+    stop_thermal_watcher
+    ok "封存完成！峰值温度：${PEAK_TEMP_C}°C，温控暂停：${THERMAL_PAUSES} 次。"
+    check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+}
+
+cmd_verify() {
+    require_cmds par2 sha256sum
+    local do_thermal=1
+    local targets=()
+
+    while (($#)); do
+        case "$1" in
+            --no-thermal) do_thermal=0; shift ;;
+            -*) err "未知选项：$1"; exit 1 ;;
+            *) targets+=("$1"); shift ;;
+        esac
+    done
+
+    ensure_mounted
+    local sets_root="$MOUNT_DIR/$PAR2_META_DIR/sets"
+    local set_dirs=()
+    local full_verify=0
+
+    if (( ${#targets[@]} == 0 )); then
+        full_verify=1
+        if [[ -d $sets_root ]]; then
+            local d
+            for d in "$sets_root"/*; do
+                [[ -f "$d/target.txt" ]] && set_dirs+=("$d")
+            done
+        fi
+    else
+        local t key d
+        for t in "${targets[@]}"; do
+            t=$(normalize_relpath "$t")
+            key=$(dataset_key_for "$t")
+            d="$sets_root/$key"
+            if [[ ! -f "$d/target.txt" ]]; then
+                err "未找到数据集「$t」的 PAR2 记录（可用 cold-disk list 查看或先执行 cold-disk seal）。"
+                exit 1
+            fi
+            set_dirs+=("$d")
+        done
+    fi
+
+    if (( ${#set_dirs[@]} == 0 )); then
+        warn '当前盘内没有已封存的 PAR2 数据集，无需校验。'
+        return 0
+    fi
+
+    (( do_thermal )) && start_thermal_watcher "$PARENT_DISK"
+
+    local failed=0 d
+    for d in "${set_dirs[@]}"; do
+        verify_one_set "$d" || failed=1
+    done
+
+    stop_thermal_watcher
+    printf '\n'
+    info "本次校验峰值温度：${PEAK_TEMP_C}°C，温控暂停：${THERMAL_PAUSES} 次。"
+    if [[ -n $LAST_SMART_MEDIA_ERR && $LAST_SMART_MEDIA_ERR != -1 ]]; then
+        info "校验后 SMART Media and Data Integrity Errors = ${LAST_SMART_MEDIA_ERR}（基线 ${SMART_MEDIA_ERR_BASELINE}）"
+        check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || failed=1
+    fi
+
+    if (( failed == 0 )); then
+        if (( full_verify )); then
+            save_verify_state
+            ok '全盘校验通过，已更新上次校验时间记录！'
+            local unsealed
+            unsealed=$(list_unsealed_top_items || true)
+            if [[ -n $unsealed ]]; then
+                warn '提醒：以下顶层项目尚未封存 PAR2，本次校验未覆盖它们：'
+                while IFS= read -r item; do
+                    [[ -n $item ]] && printf '  - %s\n' "$item"
+                done <<< "$unsealed"
+            fi
+        else
+            ok '指定数据集校验全部通过！'
+        fi
+    else
+        err '校验过程中存在错误，请查看上方日志！'
+        return 1
+    fi
+}
+
+cmd_repair() {
+    require_cmds par2 sha256sum
+    local do_thermal=1 target=""
+    while (($#)); do
+        case "$1" in
+            --no-thermal) do_thermal=0; shift ;;
+            -*) err "未知选项：$1"; exit 1 ;;
+            *) target=$1; shift ;;
+        esac
+    done
+
+    if [[ -z $target ]]; then
+        err '用法：cold-disk repair <盘内相对路径>'
+        exit 1
+    fi
+
+    ensure_mounted
+    target=$(normalize_relpath "$target")
+    local key set_dir
+    key=$(dataset_key_for "$target")
+    set_dir="$MOUNT_DIR/$PAR2_META_DIR/sets/$key"
+    local -a archives=()
+    mapfile -t archives < <(list_par2_archives_for_set "$set_dir")
+    if (( ${#archives[@]} == 0 )); then
+        err "未找到「$target」的 PAR2 恢复卷。"
+        exit 1
+    fi
+
+    (( do_thermal )) && start_thermal_watcher "$PARENT_DISK"
+
+    local total_shards=${#archives[@]}
+    if (( total_shards == 1 )); then
+        info "正在使用 PAR2 修复数据集：「$target」..."
+        run_with_thermal_guard "par2-repair:$target" par2 repair -B "$MOUNT_DIR" -- "${archives[0]}"
+    else
+        info "正在扫描并修复「$target」的受损分片（共 ${total_shards} 组）..."
+        local idx=0 repaired=0 arch
+        for arch in "${archives[@]}"; do
+            ((idx += 1))
+            if run_with_thermal_guard "par2-check:$target#$idx/$total_shards" par2 verify -q -q -B "$MOUNT_DIR" -- "$arch"; then
+                continue
+            fi
+            warn "[$target] 检测到分片 ${idx}/${total_shards} 受损，开始修复..."
+            run_with_thermal_guard "par2-repair:$target#$idx/$total_shards" par2 repair -B "$MOUNT_DIR" -- "$arch"
+            ((repaired += 1))
+        done
+        if (( repaired == 0 )); then
+            ok "[$target] 所有 ${total_shards} 个分片均完好，无需修复。"
+        fi
+    fi
+    sync
+
+    info "修复后重新复核 SHA-256..."
+    run_with_thermal_guard "sha256-recheck:$target" bash -c '
+        cd "$1" && sha256sum -c --quiet "$2"
+    ' _ "$MOUNT_DIR" "$set_dir/SHA256SUMS"
+
+    stop_thermal_watcher
+    ok "数据集「$target」已修复并通过 SHA-256 复核！（峰值温度 ${PEAK_TEMP_C}°C）"
+    check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+}
+
+cmd_eject() {
+    local skip_smart=0
+    while (($#)); do
+        case "$1" in
+            --no-smart|--no-thermal) skip_smart=1; shift ;;
+            *) err "未知参数：$1"; exit 1 ;;
+        esac
+    done
+
+    require_device
+    if (( ! skip_smart )); then
+        if read_smart_once "$PARENT_DISK"; then
+            info "断电前状态：Sensor1=${LAST_SMART_S1}°C，Composite=${LAST_SMART_COMP}°C，介质错误=${LAST_SMART_MEDIA_ERR}（基线 ${SMART_MEDIA_ERR_BASELINE}）"
+            check_media_err_baseline "$LAST_SMART_MEDIA_ERR" || true
+        fi
+    fi
+
+    info '正在将全部脏页同步落盘（sync）...'
+    sync
+
+    # 卸载同一父盘上的所有已挂载分区（包含 Ventoy 等分区），否则 power-off 会失败
+    local part mp
+    while IFS=' ' read -r part mp; do
+        [[ -n $mp ]] || continue
+        info "卸载 $part ($mp)..."
+        udisksctl unmount -b "$part"
+    done < <(lsblk -nr -o PATH,MOUNTPOINT "$PARENT_DISK")
+
+    sync
+    sleep "$EJECT_SETTLE_SEC"
+
+    info "正在向 $PARENT_DISK 发送安全断电指令..."
+    udisksctl power-off -b "$PARENT_DISK"
+    ok "安全断电完成！确认硬盘盒指示灯熄灭后即可拔线。"
+}
+
+usage() {
+    cat <<EOF
+用法：cold-disk <子命令> [参数]
+
+外置冷备盘（ext4 + PAR2）控温写入、校验修复与安全弹出工具。
+配置文件：$CONFIG_FILE
+
+子命令：
+  status [--no-smart]              查看盘符、USB 链路、防休眠状态、SMART 温度/错误计数与上次校验间隔
+  mount                            按配置参数挂载冷备盘并检查上次校验周期
+  list                             列出已封存 PAR2 的数据集与尚未封存的顶层目录
+  put [选项] <源路径...>           限速 + 温控自动暂停写入，并自动生成 SHA256 与 PAR2 冗余恢复卷
+      -d, --dest <盘内目录>        写入到盘内指定子目录
+      --bwlimit <KiB/s>            临时覆盖写入限速（默认 ${BWLIMIT_KB}）
+      --redundancy <%>             临时覆盖 PAR2 冗余比例（默认 ${PAR2_REDUNDANCY}%）
+      --delete                     同步时删除目标端多余文件（默认关闭）
+      --no-par2                    仅同步，暂不生成 SHA256/PAR2
+      --no-thermal                 跳过 SMART 温控轮询
+      -n, --dry-run                仅演练，不写入文件
+  seal [--all] <盘内相对路径...>   为已存在于盘内的目录/文件生成或刷新 SHA256 与 PAR2 恢复卷
+  verify [盘内相对路径...]         校验全部（或指定）数据集的 SHA256 与 PAR2，并刷新校验时间记录
+  repair <盘内相对路径>            使用 PAR2 恢复卷修复受损数据集并复核 SHA256
+  eject [--no-smart]               sync 落盘、卸载整盘全部分区并安全断电（power-off）
+  config                           显示当前生效的配置路径与参数
+EOF
+}
+
+main() {
+    local cmd=${1:-help}
+    if (($#)); then shift; fi
+    case "$cmd" in
+        status) cmd_status "$@" ;;
+        mount)  cmd_mount "$@" ;;
+        list)   cmd_list "$@" ;;
+        put)    cmd_put "$@" ;;
+        seal)   cmd_seal "$@" ;;
+        verify) cmd_verify "$@" ;;
+        repair) cmd_repair "$@" ;;
+        eject)  cmd_eject "$@" ;;
+        config) cmd_config "$@" ;;
+        help|-h|--help) usage ;;
+        *) err "未知子命令：$cmd"; usage >&2; exit 1 ;;
+    esac
+}
+
+main "$@"

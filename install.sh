@@ -41,6 +41,8 @@ system_files=(
     initcpio/install/block
     udev/hwdb.d/90-swap-caps-esc.hwdb
     udev/rules.d/60-ioschedulers.rules
+    udev/rules.d/65-rtl9210-cold-storage.rules
+    udisks2/mount_options.conf
     conf.d/snapper
     snapper/configs/root
     snapper/configs/home
@@ -164,6 +166,7 @@ case "$step" in
         refresh_hwdb=false
         reload_udev=false
         trigger_block_udev=false
+        trigger_rtl9210_usb_udev=false
         reload_sysctl=false
         reload_systemd=false
         reload_journald=false
@@ -190,7 +193,8 @@ case "$step" in
                 esac
                 if [[ $file == udev/hwdb.d/90-swap-caps-esc.hwdb ]]; then refresh_hwdb=true; fi
                 if [[ $file == udev/rules.d/* ]]; then reload_udev=true; fi
-                if [[ $file == udev/rules.d/60-ioschedulers.rules ]]; then trigger_block_udev=true; fi
+                if [[ $file == udev/rules.d/60-ioschedulers.rules || $file == udev/rules.d/65-rtl9210-cold-storage.rules ]]; then trigger_block_udev=true; fi
+                if [[ $file == udev/rules.d/65-rtl9210-cold-storage.rules ]]; then trigger_rtl9210_usb_udev=true; fi
                 if [[ $file == sysctl.d/* ]]; then reload_sysctl=true; fi
                 if [[ $file == fstab || $file == systemd/system/* ]]; then reload_systemd=true; fi
                 if [[ $file == systemd/journald.conf.d/* ]]; then reload_journald=true; fi
@@ -230,6 +234,9 @@ case "$step" in
         if $refresh_hwdb; then run run0 systemd-hwdb update; fi
         if $reload_udev; then run run0 udevadm control --reload-rules; fi
         if $trigger_block_udev; then run run0 udevadm trigger -c add -s block; fi
+        if $trigger_rtl9210_usb_udev; then
+            run run0 udevadm trigger -c change -s usb --attr-match=idVendor=0bda --attr-match=idProduct=9210
+        fi
         if $reload_sysctl; then run run0 sysctl --system; fi
         if $reload_systemd; then run run0 systemctl daemon-reload; fi
         if $reload_journald; then run run0 systemctl reload systemd-journald; fi

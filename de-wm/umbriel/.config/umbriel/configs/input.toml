@@ -12,3 +12,4 @@ hide_when_typing = true
 [input.touchpad]
 tap = true
 natural_scroll = true
+disable_while_typing = false

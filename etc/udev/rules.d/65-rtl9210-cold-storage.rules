@@ -1,0 +1,5 @@
+# 禁止 Realtek RTL9210B-CG 硬盘盒进入 USB 自动休眠，降低供电波动与掉盘风险。
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="9210", TEST=="power/control", ATTR{power/control}="on"
+
+# 修正 RTL9210B 桥接将内置 NVMe SSD 误报为机械盘的问题。
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z]", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="9210", ATTR{queue/rotational}="0"

@@ -1,0 +1,41 @@
+# 冷备盘（RTL9210B + ext4 + PAR2）控温与校验配置
+# 由 ~/dotfiles/user/local 软链接至 ~/.config/cold-disk/config，修改后立即生效。
+
+# 目标分区识别（优先按 UUID 匹配，防止盘符在 /dev/sda、/dev/sdb 之间漂移）
+DISK_UUID="85960283-da12-457d-8892-ca7848d3f15a"
+DISK_LABEL="data"
+
+# USB 硬盘盒 VID/PID（用于检查当前连接速率与自动休眠状态）
+USB_VID="0bda"
+USB_PID="9210"
+
+# 写入限速（KiB/s）。当前 USB 2.0 + 无散热建议 15000（约 15 MiB/s）；
+# 日后更换 USB 3.x 线并改善散热后，可调高至 25000~50000。
+BWLIMIT_KB=15000
+
+# 温控阈值（°C，取 NVMe Composite 与 Temperature Sensor 1 的较大值）
+# 达到 TEMP_WARN_C 打印警告；达到 TEMP_PAUSE_C 自动暂停任务并等待降温至 TEMP_RESUME_C。
+TEMP_WARN_C=55
+TEMP_PAUSE_C=60
+TEMP_RESUME_C=48
+TEMP_POLL_SEC=10
+
+# PAR2 冗余恢复与校验参数
+PAR2_REDUNDANCY=12
+PAR2_BLOCK_COUNT=2000
+# 单个 PAR2 分片最多包含的非空文件数；超过时自动按文件大小排序并分片生成多组恢复卷，
+# 避免触发 PAR2 块数下限/32768 上限，也防止大文件数下计算过慢与元数据膨胀。
+PAR2_MAX_FILES_PER_SHARD=1000
+PAR2_THREADS=4
+PAR2_FILE_THREADS=1
+PAR2_META_DIR=".cold-par2"
+
+# SMART 介质错误基线（Media and Data Integrity Errors）
+# 该盘初始化前历史值为 51；只要后续高于该基线即触发严重告警。
+SMART_MEDIA_ERR_BASELINE=51
+
+# 定期通电全盘校验提醒周期（天）
+VERIFY_REMIND_DAYS=90
+
+# 安全弹出前等待缓冲落盘的秒数
+EJECT_SETTLE_SEC=2

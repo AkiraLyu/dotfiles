@@ -141,6 +141,7 @@ espeak-ng
 exiv2
 expac
 expat
+extra-cmake-modules
 fakeroot
 fcitx5
 fcitx5-chinese-addons
@@ -892,6 +893,7 @@ mtdev
 mujs
 multipath-tools
 mypaint-brushes
+nanosvg
 ncurses
 ndctl
 netavark
@@ -1365,6 +1367,7 @@ spirv-tools
 sqlite
 sratom
 srt
+stb
 steam-devices
 stlink
 subversion
@@ -1458,6 +1461,7 @@ volume_key
 vte3
 vte-common
 vtk
+vulkan-headers
 vulkan-icd-loader
 vulkan-mesa-implicit-layers
 vulkan-tools
