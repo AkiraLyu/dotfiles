@@ -1,5 +1,5 @@
 adjustable-task-manager
-darkly-bin
+darkly-akira-git
 darkly-translucent
 gtkmm
 kate-translucent-bars

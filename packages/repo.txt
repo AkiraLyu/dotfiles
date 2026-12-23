@@ -68,6 +68,7 @@ git-filter-repo
 github-cli
 git-lfs
 gpu-screen-recorder
+gthumb
 gtkwave
 gvfs-mtp
 gwenview

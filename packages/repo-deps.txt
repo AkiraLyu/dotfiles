@@ -224,6 +224,7 @@ gsl
 gsm
 gspell
 gssdp
+gst-plugin-gtk4
 gst-plugins-bad-libs
 gst-plugins-base
 gst-plugins-base-libs
@@ -679,6 +680,8 @@ libplacebo
 libplasma
 libplist
 libpng
+libportal
+libportal-gtk4
 libprocps
 libproxy
 libpsl
