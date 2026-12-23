@@ -1,0 +1,2 @@
+# 将 npm 全局安装前缀指向当前用户的 ~/.local，把 ~/.npmrc 留给本机凭据与覆盖。
+prefix=${HOME}/.local
