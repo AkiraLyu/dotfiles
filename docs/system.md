@@ -11,6 +11,7 @@
 | `environment` | 相对链接 | 全局登录环境变量与输入法参数 |
 | `makepkg.conf.d/90-local.conf` | 相对链接 | 本机指令集架构、编译缓存、构建并行数与打包压缩参数 |
 | `pacman.conf` | 独立副本 | 软件源、并行下载与忽略包设置 |
+| `npmrc` | 独立副本 | npm 全局安装前缀配置（`prefix=${HOME}/.local`） |
 | `opt/chrome/policies/managed/webrtc.json` | 独立副本 | Chrome WebRTC UDP 泄露防护策略 |
 | `tlp.conf` | 独立副本 | TLP 电源管理与插电调频能效参数 |
 | `scx_loader.toml` | 独立副本 | `scx_loader` 默认调度器（`scx_lavd`）与电源联动参数（`--autopower`） |
@@ -33,7 +34,7 @@
 | `snapper/configs/home` | 独立副本（`0640`） | 家目录 Btrfs 快照配额与定时保留策略 |
 | `systemd/system/snapper-timeline.timer.d/10-daily.conf` | 独立副本 | 将 Snapper 定时快照周期设为每日执行并启用补跑 |
 
-各配置文件的部署方式由其读取时机和服务隔离要求决定。`environment` 与 `makepkg.conf.d/90-local.conf` 在用户会话登录或执行软件包构建时读取，此时用户家目录已经挂载，采用相对符号链接可使仓库内的修改即时生效。内核引导、静态挂载表、包管理器、调度器、进程优先级规则、内核参数、PAM 认证、内核模块、Snapper 快照、系统单元覆盖片段和早期 udev 规则需要在系统启动早期或脱离用户家目录的环境中稳定读取，而 `tlp` 与 `earlyoom` 等系统服务开启了 `ProtectHome` 沙箱隔离无法访问 `/home`，因此这些文件均通过 `install -D` 复制为 `/etc` 下的独立文件，修改仓库文件后重新运行 `etc install` 即可更新。其中 Chrome 策略文件将 `WebRtcIPHandling` 设为 `disable_non_proxied_udp`，部署后可在 Chrome 的 `chrome://policy` 页面点击重新加载以验证生效状态；`snapper/configs/*` 在部署时固定以 `0640` 权限写入，避免 Git 检出后因权限放宽而与实机不一致；部署 `90-swap-caps-esc.hwdb` 时脚本会自动追加执行 `systemd-hwdb update` 更新硬件数据库，部署 `udev/rules.d/` 下的规则后会自动重载 udev 规则并在更新 `60-ioschedulers.rules` 或 `65-rtl9210-cold-storage.rules` 时重新触发对应设备规则，部署 `sysctl.d/` 下的参数文件后会自动执行 `sysctl --system`，部署 `fstab` 或 `systemd/system/` 下的覆盖单元后会自动执行 `systemctl daemon-reload` 重载系统服务与挂载单元配置。
+各配置文件的部署方式由其读取时机和服务隔离要求决定。`environment` 与 `makepkg.conf.d/90-local.conf` 在用户会话登录或执行软件包构建时读取，此时用户家目录已经挂载，采用相对符号链接可使仓库内的修改即时生效。内核引导、静态挂载表、包管理器、调度器、进程优先级规则、内核参数、PAM 认证、内核模块、Snapper 快照、系统单元覆盖片段和早期 udev 规则需要在系统启动早期或脱离用户家目录的环境中稳定读取，而 `tlp` 与 `earlyoom` 等系统服务开启了 `ProtectHome` 沙箱隔离无法访问 `/home`，因此这些文件均通过 `install -D` 复制为 `/etc` 下的独立文件，修改仓库文件后重新运行 `etc install` 即可更新。其中 `npmrc` 由 Arch Linux 版 `npm` 的内置配置（`/usr/lib/node_modules/npm/npmrc`）通过 `globalconfig=/etc/npmrc` 读取，在已设置 `HOME` 环境变量的常规用户会话中将 `prefix=${HOME}/.local` 展开为当前用户的 `~/.local`，使 `npm install -g` 安装的可执行文件与模块落入 `~/.local/bin` 和 `~/.local/lib/node_modules`，同时将家目录下的 `~/.npmrc` 保留给 `npm login` 认证凭据与本机覆盖；Chrome 策略文件将 `WebRtcIPHandling` 设为 `disable_non_proxied_udp`，部署后可在 Chrome 的 `chrome://policy` 页面点击重新加载以验证生效状态；`snapper/configs/*` 在部署时固定以 `0640` 权限写入，避免 Git 检出后因权限放宽而与实机不一致；部署 `90-swap-caps-esc.hwdb` 时脚本会自动追加执行 `systemd-hwdb update` 更新硬件数据库，部署 `udev/rules.d/` 下的规则后会自动重载 udev 规则并在更新 `60-ioschedulers.rules` 或 `65-rtl9210-cold-storage.rules` 时重新触发对应设备规则，部署 `sysctl.d/` 下的参数文件后会自动执行 `sysctl --system`，部署 `fstab` 或 `systemd/system/` 下的覆盖单元后会自动执行 `systemctl daemon-reload` 重载系统服务与挂载单元配置。
 
 ## 比较与同步
 

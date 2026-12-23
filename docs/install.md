@@ -120,6 +120,17 @@ cd "$HOME/dotfiles"
 
 该步骤将 `de-wm/umbriel/` 中的 `config.toml`、`configs/` 模块化子配置、`shaders/` 动画着色器、Portal 规则和 XWayland 资源加载脚本按[逐文件链接](#链接规则)方式部署到家目录。Umbriel 会话启动时通过 `configs/general.toml` 的 `autostart` 列表自动拉起 Noctalia、`kwalletd6` 与 XWayland 资源脚本，并由下文 `systemd` 步骤中的 `polkit-agent.service` 提供认证代理。配置文件校验与服务检查方法见 [Umbriel](desktop.md#umbriel)。
 
+### Papirus 图标
+
+通过 `packages` 步骤安装 `papirus-folders-git`（连同其依赖 `papirus-icon-theme`）后，执行以下命令将系统 Papirus 图标主题的文件夹颜色设为 `indigo`：
+
+```bash
+./install.sh --check papirus
+./install.sh papirus
+```
+
+该步骤通过 `run0` 执行 `papirus-folders -C indigo`，更新系统图标目录并保存配色记录，同时适用于 KDE、Niri 与 Umbriel 三种图形会话。升级后自动恢复机制与日常查看、改色命令见[Papirus 图标](desktop.md#papirus-图标)。
+
 ### Firefox
 
 先启动一次 Firefox 以生成配置目录，在地址栏访问 `about:profiles` 找到目标配置的根目录路径（包含 `prefs.js` 的目录），关闭 Firefox 后将该路径传给 `firefox` 步骤：
@@ -193,6 +204,7 @@ systemctl --user status carillon.service
 | `firefox` | 检查目标配置目录及 `prefs.js` 是否存在，再模拟 Stow 部署 |
 | `packages` | 双向比对本机已安装包与 `packages/` 清单，列出清单中尚未安装的包及本机尚未记录的包 |
 | `kde` | 模拟本地 KDE 配置的 Stow 部署，再显示 Paru 安装与 `kde-config` 命令 |
+| `papirus` | 显示待执行的 `run0 papirus-folders -C indigo` 命令 |
 | `etc install`、`firmware` | 按清单显示待执行的 `run0` 链接、复制、`systemd-hwdb`、udev、`sysctl` 与 `systemctl daemon-reload` 命令 |
 | `private` | 检查 `private/` 私密配置与 `.local/share` 结构，再模拟 Stow 部署 |
 | `etc export` | 检查实机 `/etc` 文件状态，对需要同步的独立文件显示普通复制或 `run0` 复制命令 |

@@ -27,6 +27,7 @@ system_files=(
     pacman.conf
     opt/chrome/policies/managed/webrtc.json
     makepkg.conf.d/90-local.conf
+    npmrc
     tlp.conf
     scx_loader.toml
     ananicy.d/99-custom.rules
@@ -129,6 +130,16 @@ case "$step" in
         run env PARU_CONF="$repo_dir/user/paru/.config/paru/paru.conf" paru --sudo run0 \
             -S --needed kde-config kde-mimeapps-export-git
         run kde-config
+        ;;
+    papirus)
+        (($# == 0)) || { echo '用法：./install.sh [--check] papirus' >&2; exit 1; }
+        # 修改系统 Papirus 文件夹图标并写入 /var/lib/papirus-folders/keep，
+        # 供 papirus-folders-git 的 pacman hook 在后续升级图标主题时自动恢复。
+        if ! $check_only && ! command -v papirus-folders >/dev/null; then
+            echo '未找到 papirus-folders，请先通过 ./install.sh packages 安装 papirus-folders-git。' >&2
+            exit 1
+        fi
+        run run0 papirus-folders -C indigo
         ;;
     systemd)
         (($# == 0)) || { echo '用法：./install.sh [--check] systemd' >&2; exit 1; }
@@ -281,6 +292,7 @@ case "$step" in
   dev [包…]         链接 dev/ 的开发配置；省略包名时部署默认清单
   de-wm {kde|niri|umbriel}  链接指定会话的本地配置；Niri 额外重读用户 unit
   kde               链接本地 KDE 配置，安装远端组件，再应用设置
+  papirus           用 run0 将 Papirus 文件夹图标颜色设为 indigo
   systemd           链接 user/systemd/ 的用户 unit 并重读配置，不启动服务
   firefox PROFILE   链接 Firefox 配置到明确指定的已有 profile
   etc [操作] [文件…]  install：部署（默认）；diff：比较；export：实机同步回仓库

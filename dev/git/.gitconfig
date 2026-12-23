@@ -13,3 +13,6 @@
 	required = true
 	clean = git-lfs clean -- %f
 	smudge = git-lfs smudge -- %f
+[credential "https://gitea.akiralyu.com"]
+	username = akira
+	helper = /usr/lib/git-core/git-credential-libsecret

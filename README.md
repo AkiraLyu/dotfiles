@@ -18,7 +18,7 @@
 | --- | --- |
 | [安装指南](docs/install.md) | 软件源准备、完整部署顺序、链接校验规则与检查模式 |
 | [系统配置](docs/system.md) | `/etc` 配置部署与反向同步、硬件参数核对、系统服务、AVS 固件及 UKI 维护 |
-| [桌面与应用](docs/desktop.md) | KDE 插件与主题、Niri 与 Umbriel 会话、Firefox 样式和 Carillon 邮件通知 |
+| [桌面与应用](docs/desktop.md) | KDE 插件与主题、Papirus 图标配色、Niri 与 Umbriel 会话、Firefox 样式和 Carillon 邮件通知 |
 | [软件包与源码](docs/packages.md) | pacman 包清单同步、安装流程、独立软件恢复与外部源码仓库边界 |
 | [拾光日记](docs/diary.md) | 拾光日记软件包的安装、更新、数据备份与上游文档索引 |
 
@@ -33,7 +33,7 @@
 | `de-wm/kde/` | KDE Portal 规则、D-Bus 服务和会话辅助脚本 | `de-wm kde`；含远端组件用 `kde` |
 | `de-wm/niri/` | Niri 配置、Portal 规则和 Niri 专用用户服务 | `de-wm niri` |
 | `de-wm/umbriel/` | Umbriel 配置、Portal 规则和 XWayland 资源脚本 | `de-wm umbriel` |
-| `etc/` | 软件源、挂载表、Chrome 策略、编译参数、内核引导、调度调优与硬件规则 | `etc` |
+| `etc/` | 软件源、挂载表、Chrome 策略、编译与 npm 配置、内核引导、调度调优与硬件规则 | `etc` |
 | `packages/` | 按软件源状态和安装原因分类的四份 pacman 包清单 | `packages` |
 | `scripts/packages.sh` | pacman 包清单的导出、缺失检查与恢复安装脚本 | 见[软件包与源码](docs/packages.md) |
 | `private/` | 手动迁入的私密凭据、KWallet 密钥库与声卡固件 | `private`、`firmware` |

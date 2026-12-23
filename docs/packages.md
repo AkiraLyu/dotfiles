@@ -50,6 +50,8 @@ pacman 包清单之外的工具链与语言包管理器程序需在软件包恢�
 rustup default nightly
 ```
 
+`repo.txt` 中的 `npm` 借助 `./install.sh etc` 部署的 [etc/npmrc](../etc/npmrc) 将全局安装前缀统一设为 `${HOME}/.local`，使 `npm install -g` 安装的可执行文件落入已在 Fish `PATH` 中的 `~/.local/bin`，部署规则见[系统配置](system.md#部署方式)。本机若曾执行 `npm config set prefix "$HOME/.local"` 在 `~/.npmrc` 中写入同名配置，部署 `/etc/npmrc` 后可移除该重复条目，仅将 `~/.npmrc` 用于存放 `npm login` 凭据或本机覆盖，并在新终端中通过 `npm config get prefix` 验证生效路径。
+
 微信通过 AUR 软件包 `wechat` 与 `wechat-bin` 维护在 `foreign` 包清单中，随 `./install.sh packages` 一同安装，毛玻璃插件配置见[桌面与应用](desktop.md#应用补丁)。通过 Cargo 安装的 Carillon 邮件监听程序按[桌面与应用](desktop.md#carillon)中的说明恢复，Firefox 与 Chrome 的账户、书签及扩展数据通过浏览器同步功能或独立备份恢复。
 
 ## 源码与配方

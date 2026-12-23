@@ -80,6 +80,15 @@ umbriel config validate
 systemctl --user status umbriel.service polkit-agent.service
 ```
 
+## Papirus 图标
+
+KDE、Niri 与 Umbriel 会话共用系统安装的 `Papirus` 图标主题，文件夹颜色通过 `./install.sh papirus` 统一设为 `indigo`。该步骤以 `run0` 运行 `papirus-folders -C indigo`，更新 `/usr/share/icons/Papirus` 下的文件夹符号链接与 GTK 图标缓存，并向 `/var/lib/papirus-folders/keep` 写入 `theme=Papirus` 与 `color=indigo`；由于 `Papirus-Dark` 与 `Papirus-Light` 的文件夹目录均链接自 `Papirus`，三种变体会同步生效。后续通过 pacman 安装或升级 `papirus-icon-theme` 时，`papirus-folders-git` 提供的 `/usr/share/libalpm/hooks/papirus-folders.hook` 会自动调用 `papirus-folders -R` 按该记录恢复配色。日常查看可用颜色列表或恢复默认蓝色时，可执行以下命令：
+
+```bash
+papirus-folders -l
+run0 papirus-folders -D
+```
+
 ## Firefox
 
 运行 `./install.sh firefox PROFILE` 会将 [user/firefox/](../user/firefox/) 下的配置文件链接到指定的 Firefox 配置根目录。其中 [user.js](../user/firefox/user.js) 开启自定义样式支持并将浏览器首页设为内置的 `about:home`，`chrome/` 目录提供隐藏原生标签栏、对齐侧边栏与书签栏以及多容器标签页边框的界面样式，`sidebery.css` 与 `uBlacklist.txt` 则提供扩展样式与搜索结果屏蔽规则。浏览器的账户、书签和扩展列表通过 Firefox Sync 同步恢复；待 Sidebery 与 uBlacklist 扩展安装完成后，在两个扩展的设置页面中手动导入配置根目录下的对应规则文件，并重启 Firefox 即可还原完整界面。
