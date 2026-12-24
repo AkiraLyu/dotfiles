@@ -696,7 +696,6 @@ libraw
 libraw1394
 librevenge
 librice
-librime
 librime-data
 librist
 librsvg

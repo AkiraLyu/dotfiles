@@ -98,6 +98,7 @@ lceda-pro
 less
 libfaketime
 libinput-tools
+librime-luajit
 libvirt
 linux
 linux-firmware
