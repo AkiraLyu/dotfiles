@@ -1,6 +1,7 @@
 [user]
 	name = AkiraLyu
 	email = akira.uestc@gmail.com
+	signingkey = 2597BBE76CE02920
 [init]
 	defaultBranch = main
 [core]
@@ -16,3 +17,5 @@
 [credential "https://gitea.akiralyu.com"]
 	username = akira
 	helper = /usr/lib/git-core/git-credential-libsecret
+[commit]
+	gpgsign = true

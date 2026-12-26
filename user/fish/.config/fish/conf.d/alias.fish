@@ -12,6 +12,6 @@ end
 
 # scripts
 alias snap="~/.local/scripts/backup/btrfs/snapshots.fish create"
-alias ec="gpg -e -r "akira.uestc@gmail.com""
-alias de="gpg -d"
+alias ec="sq encrypt --for C3A6D775185C8AFA98F2399E2E1C0CF20F1C8FE61241A9275A9B9078D3CFE6C3 --without-signature"
+alias de="sq decrypt"
 alias gi="~/.local/scripts/dev/git/init-repo.sh"
