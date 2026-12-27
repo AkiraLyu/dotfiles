@@ -82,6 +82,19 @@ cd "$HOME/dotfiles"
 ./install.sh dev git nvim
 ```
 
+### 共享外观
+
+`./install.sh de-wm kde`、`./install.sh de-wm niri` 和 `./install.sh de-wm umbriel` 都会链接 [共享配置](../de-wm/theme/) 并重读用户服务。日常切换需要 `kde-config` 提供的 `/usr/bin/darkly-theme`，登录恢复还需要 [用户服务](../user/systemd/) 中的 `personal-graphical.target`。已安装这些软件包的设备可在当前用户的图形会话中单独恢复外观。
+
+```bash
+./install.sh --check theme
+./install.sh theme
+```
+
+[恢复脚本](../scripts/theme.sh) 设置 KDE 和 GTK 的图标、光标、GTK 样式、Noctalia Desktop 标签与 Fcitx5 候选窗。脚本从 `/usr/share/kde-config/` 读取 Darkly 透明度和 Better Blur DX 参数，仅补全缺失的键。既有的模糊插件选择优先。若缺少主题文件，脚本使用 Git 获取固定版本的 [Darkly GTK](https://github.com/wrymt/darkly-gtk/tree/36d24ba0fed2b5274cfe28100a3104465fb69516) 和 [Win11 输入法主题](https://github.com/AkiraLyu/fcitx5-win11-themes/tree/5e83e2200918c746ed14ac24b5cd4c45b4e996ec)，用 `sassc` 和软件包中的 `darklyrc` 生成 GTK 样式，只补充缺失的资源。已有 GTK 样式表及 Noctalia 的个人配置保留原样。图形会话已启动时，脚本会重载运行中的 Noctalia 和 Fcitx5 经典界面，再启动 `theme-sync.service`。
+
+[应用配置脚本](../scripts/theme-config.py) 在修改 Fcitx5 和 Plasma 面板设置之前，将原文件备份到 `~/.local/state/theme/backups/`。Plasma 运行期间会跳过面板修改，以免和 `plasmashell` 同时写入布局文件。已有固定白底的 Panel Colorizer 实例可在 Niri 或 Umbriel 中运行 `./install.sh theme` 改用系统背景色。新面板的外观预设见[明暗主题](desktop.md#明暗主题)。
+
 ### KDE
 
 在登录 KDE Plasma 会话后执行 `kde` 步骤，可一次性完成本地文件链接、远端组件安装与桌面设置写入：
@@ -91,7 +104,7 @@ cd "$HOME/dotfiles"
 ./install.sh kde
 ```
 
-该步骤先将 `de-wm/kde/` 中的 Portal 配置、D-Bus 服务和会话脚本链接到家目录，接着通过 Paru 刷新远端 `pkgbuilds` 仓库并安装 `kde-config` 与 `kde-mimeapps-export-git`，最后运行 `kde-config` 应用 Darkly 主题、KWin 规则、Kate 启动器并启用微信毛玻璃特效。明暗主题切换、文件关联导出与应用补丁的日常维护见[桌面与应用](desktop.md)。若仅需链接仓库内的本地 KDE 文件，可执行：
+该步骤先将 `de-wm/kde/` 中的 Portal 配置、D-Bus 服务和会话脚本链接到家目录，接着通过 Paru 刷新远端 `pkgbuilds` 仓库并安装 `kde-config` 与 `kde-mimeapps-export-git`，运行 `kde-config` 应用 Darkly 主题、KWin 规则、Kate 启动器并启用微信毛玻璃特效，随后自动执行[共享外观](#共享外观)的恢复脚本。明暗主题切换、文件关联导出与应用补丁的日常维护见[桌面与应用](desktop.md)。若仅需链接仓库内的本地 KDE 文件，可执行：
 
 ```bash
 ./install.sh --check de-wm kde
@@ -107,7 +120,7 @@ cd "$HOME/dotfiles"
 ./install.sh de-wm niri
 ```
 
-该步骤将 `de-wm/niri/` 中的 KDL 配置文件、Portal 规则、`personal-niri.target` 及专用用户服务按[逐文件链接](#链接规则)方式部署到家目录，并运行 `systemctl --user daemon-reload` 重载单元文件。`personal-niri.target` 通过 `niri.service.wants/` 随 Niri 会话自动启动，负责拉起 Noctalia 外壳与文本、图片剪贴板监听服务；Polkit 认证代理与通用图形会话服务则由下文的 `systemd` 步骤统一部署。Noctalia 的用户配置与生成的 `noctalia.kdl` 恢复及配置校验方法见 [Niri](desktop.md#niri)。
+该步骤将 `de-wm/niri/` 中的 KDL 配置文件、Portal 规则、`personal-niri.target` 及专用用户服务按[逐文件链接](#链接规则)方式部署到家目录，并运行 `systemctl --user daemon-reload` 重载单元文件。`personal-niri.target` 通过 `niri.service.wants/` 随 Niri 会话自动启动，负责拉起 Noctalia 外壳与文本、图片剪贴板监听服务；Polkit 认证代理与通用图形会话服务则由下文的 `systemd` 步骤统一部署。Noctalia 生成的 `noctalia.kdl` 及配置校验方法见 [Niri](desktop.md#niri)。
 
 ### Umbriel
 
@@ -118,7 +131,7 @@ cd "$HOME/dotfiles"
 ./install.sh de-wm umbriel
 ```
 
-该步骤将 `de-wm/umbriel/` 中的 `config.toml`、`configs/` 模块化子配置、`shaders/` 动画着色器、Portal 规则和 XWayland 资源加载脚本按[逐文件链接](#链接规则)方式部署到家目录。Umbriel 会话启动时通过 `configs/general.toml` 的 `autostart` 列表自动拉起 Noctalia、`kwalletd6` 与 XWayland 资源脚本，并由下文 `systemd` 步骤中的 `polkit-agent.service` 提供认证代理。配置文件校验与服务检查方法见 [Umbriel](desktop.md#umbriel)。
+该步骤将 `de-wm/umbriel/` 中的 `config.toml`、`configs/` 模块化子配置、`shaders/` 动画着色器、Portal 规则和 XWayland 资源加载脚本按[逐文件链接](#链接规则)方式部署到家目录。Umbriel 会话启动时通过 `configs/general.toml` 的 `autostart` 列表自动拉起 Noctalia、Noctalia Desktop、`kwalletd6` 与 XWayland 资源脚本，并由下文 `systemd` 步骤中的 `polkit-agent.service` 提供认证代理。配置文件校验与服务检查方法见 [Umbriel](desktop.md#umbriel)。
 
 ### Papirus 图标
 
@@ -198,12 +211,13 @@ systemctl --user status carillon.service
 
 | 步骤 | `--check` 的行为 |
 | --- | --- |
-| `user`、`dev`、`de-wm kde`、`de-wm umbriel` | 校验包名、源包 `.local/share` 结构与符号链接，再以 `--simulate` 模拟 Stow 部署 |
-| `de-wm niri` | 校验源包结构并模拟 Niri 配置的 Stow 部署，再显示 `daemon-reload` 命令 |
+| `user`、`dev` | 校验包名、源包 `.local/share` 结构与符号链接，再以 `--simulate` 模拟 Stow 部署 |
+| `de-wm kde`、`de-wm niri`、`de-wm umbriel` | 模拟指定会话及共享外观的链接，显示旧 KDE Portal 链接清理和重读服务等适用命令 |
+| `theme` | 模拟共享外观的链接，显示服务重载和外观恢复命令，不下载资源或写入偏好 |
 | `systemd` | 校验源包结构并模拟用户服务的 Stow 部署，再显示 `daemon-reload` 命令 |
 | `firefox` | 检查目标配置目录及 `prefs.js` 是否存在，再模拟 Stow 部署 |
 | `packages` | 双向比对本机已安装包与 `packages/` 清单，列出清单中尚未安装的包及本机尚未记录的包 |
-| `kde` | 模拟本地 KDE 配置的 Stow 部署，再显示 Paru 安装与 `kde-config` 命令 |
+| `kde` | 模拟本地 KDE 配置的 Stow 部署，再显示 Paru 安装、`kde-config` 和外观恢复命令 |
 | `papirus` | 显示待执行的 `run0 papirus-folders -C indigo` 命令 |
 | `etc install`、`firmware` | 按清单显示待执行的 `run0` 链接、复制、`systemd-hwdb`、udev、`sysctl` 与 `systemctl daemon-reload` 命令 |
 | `private` | 检查 `private/` 私密配置与 `.local/share` 结构，再模拟 Stow 部署 |

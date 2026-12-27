@@ -1,0 +1,77 @@
+# 亮暗状态由 darkly-theme 保存。外壳按相同模式生成自己的调色板。
+[theme]
+source = "builtin"
+builtin = "Noctalia"
+shell_mode = "follow"
+sync_color_scheme = false
+
+[theme.templates]
+builtin_ids = ["niri"]
+community_ids = []
+
+[theme.templates.user.umbriel_darkly]
+input_path = "$XDG_CONFIG_HOME/noctalia/templates/umbriel.toml.in"
+output_path = "$XDG_CONFIG_HOME/umbriel/noctalia.toml"
+requires_path = "$XDG_CONFIG_HOME/umbriel/config.toml"
+
+[theme.templates.user.noctalia_desktop]
+input_path = "$XDG_CONFIG_HOME/noctalia/templates/desktop.json.in"
+output_path = "$XDG_CONFIG_HOME/noctalia-desktop/colors.json"
+
+[hooks]
+started = '"$HOME/.local/bin/darkly-theme" --quiet --noctalia-started'
+theme_mode_changed = '"$HOME/.local/bin/darkly-theme" --quiet --from-noctalia'
+
+[wallpaper]
+enabled = false
+
+[shell]
+font_family = "Noto Sans CJK SC"
+
+[shell.panel]
+transparency_mode = "glass"
+control_center_placement = "floating"
+session_placement = "floating"
+wallpaper_placement = "floating"
+
+[shell.screen_corners]
+enabled = true
+size = 12
+
+[bar.default]
+background_opacity = 0.3
+margin_ends = "38%"
+padding = 6
+radius_top_left = 0
+radius_top_right = 0
+reserve_space = false
+smart_auto_hide = true
+thickness = 32
+start = ["session", "recorder", "workspaces", "clock"]
+center = []
+end = ["tray", "notifications", "clipboard", "network", "bluetooth", "volume", "brightness", "media-ipc"]
+
+[dock]
+enabled = true
+auto_hide_reveal_delay_ms = 50
+background_opacity = 0.3
+border = "#FFFFFF"
+concave_edge_corners = false
+cross_axis_padding = 0
+icon_size = 36
+inactive_opacity = 1.0
+inactive_scale = 1.0
+item_spacing = 0
+launcher_position = "start"
+main_axis_padding = 0
+margin_edge = 4
+reserve_space = false
+show_dots = true
+smart_auto_hide = true
+
+[notification]
+background_opacity = 0.3
+width = 300
+
+[osd]
+background_opacity = 0.3

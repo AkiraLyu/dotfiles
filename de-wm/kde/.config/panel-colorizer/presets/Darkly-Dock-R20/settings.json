@@ -1,0 +1,65 @@
+{
+  "globalSettings": {
+    "nativePanel": {
+      "background": {
+        "enabled": true,
+        "opacity": 0,
+        "shadow": false
+      }
+    },
+    "panel": {
+      "normal": {
+        "enabled": true,
+        "blurBehind": true,
+        "radius": {
+          "corner": {
+            "bottomLeft": 20,
+            "bottomRight": 20,
+            "topLeft": 20,
+            "topRight": 20
+          },
+          "enabled": true
+        },
+        "backgroundColor": {
+          "enabled": true,
+          "sourceType": 1,
+          "systemColor": "backgroundColor",
+          "systemColorSet": "Window",
+          "alpha": 0.3
+        },
+        "margin": {
+          "enabled": true,
+          "side": {
+            "bottom": 1,
+            "left": 1,
+            "right": 1,
+            "top": 1
+          }
+        },
+        "padding": {
+          "enabled": true,
+          "side": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "top": 0
+          }
+        },
+        "shadow": {
+          "background": {
+            "enabled": true,
+            "size": 5,
+            "xOffset": 0,
+            "yOffset": 1,
+            "color": {
+              "enabled": true,
+              "sourceType": 0,
+              "custom": "#000000",
+              "alpha": 0.54
+            }
+          }
+        }
+      }
+    }
+  }
+}

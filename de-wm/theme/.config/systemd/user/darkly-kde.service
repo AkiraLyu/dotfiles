@@ -1,0 +1,8 @@
+[Unit]
+Description=Import a Layan color scheme selected in System Settings
+PartOf=personal-graphical.target
+After=theme-sync.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/darkly-theme --quiet --from-kde

@@ -30,7 +30,8 @@
 | `user/` | Fish、Kitty、字体、日常应用、Paru、音频规则和通用用户脚本 | `user [包…]` |
 | `user/systemd/` | 个人后台服务、通用图形会话服务与 systemd target | `systemd` |
 | `user/firefox/` | Firefox 偏好设置、界面样式和扩展规则文件 | `firefox PROFILE` |
-| `de-wm/kde/` | KDE Portal 规则、D-Bus 服务和会话辅助脚本 | `de-wm kde`；含远端组件用 `kde` |
+| [`de-wm/theme/`](de-wm/theme/) | 三种会话共用的 `darkly-theme`、Noctalia 外观模板与同步服务 | [`theme`](docs/install.md#共享外观) |
+| `de-wm/kde/` | KDE Portal 规则、面板预设、D-Bus 服务和会话辅助脚本 | `de-wm kde`；含远端组件用 `kde` |
 | `de-wm/niri/` | Niri 配置、Portal 规则和 Niri 专用用户服务 | `de-wm niri` |
 | `de-wm/umbriel/` | Umbriel 配置、Portal 规则和 XWayland 资源脚本 | `de-wm umbriel` |
 | `etc/` | 软件源、挂载表、Chrome 策略、编译与 npm 配置、内核引导、调度调优与硬件规则 | `etc` |

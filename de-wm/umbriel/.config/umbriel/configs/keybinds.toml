@@ -19,7 +19,7 @@
 "Mod+Q" = { action = "spawn kitty", repeat = false }
 "Mod+E" = { action = "spawn dolphin ~", repeat = false }
 "Mod+R" = { action = "spawn noctalia msg panel-toggle launcher", repeat = false }
-"Mod+Shift+T" = { action = "spawn noctalia msg theme-mode-toggle", repeat = false }
+"Mod+Shift+T" = { action = "spawn darkly-theme toggle", repeat = false }
 "Mod+Shift+V" = { action = "spawn noctalia msg panel-toggle clipboard", repeat = false }
 "Alt+L" = { action = "spawn noctalia msg brightness-set 0", repeat = false }
 "Alt+W" = { action = "spawn noctalia msg brightness-set 50%", repeat = false }

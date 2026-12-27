@@ -1,0 +1,43 @@
+{
+  "globalSettings": {
+    "nativePanel": {
+      "background": {
+        "enabled": true,
+        "opacity": 0,
+        "shadow": false
+      }
+    },
+    "panel": {
+      "normal": {
+        "enabled": true,
+        "blurBehind": true,
+        "radius": {
+          "enabled": true,
+          "corner": {
+            "topLeft": 22,
+            "topRight": 22,
+            "bottomRight": 22,
+            "bottomLeft": 22
+          }
+        },
+        "backgroundColor": {
+          "enabled": true,
+          "sourceType": 1,
+          "systemColor": "backgroundColor",
+          "systemColorSet": "View",
+          "alpha": 0.3
+        },
+        "border": {
+          "enabled": true,
+          "width": 1,
+          "color": {
+            "enabled": true,
+            "sourceType": 0,
+            "custom": "#ffffff",
+            "alpha": 0.6
+          }
+        }
+      }
+    }
+  }
+}

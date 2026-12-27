@@ -1,0 +1,6 @@
+[Unit]
+Description=Watch for changes to the KDE color scheme
+PartOf=personal-graphical.target
+
+[Path]
+PathChanged=%h/.config/kdeglobals

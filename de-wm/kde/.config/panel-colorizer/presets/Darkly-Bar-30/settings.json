@@ -1,0 +1,33 @@
+{
+  "globalSettings": {
+    "nativePanel": {
+      "background": {
+        "enabled": true,
+        "opacity": 0,
+        "shadow": true
+      }
+    },
+    "panel": {
+      "normal": {
+        "enabled": true,
+        "blurBehind": false,
+        "radius": {
+          "corner": {
+            "bottomLeft": 5,
+            "bottomRight": 5,
+            "topLeft": 5,
+            "topRight": 5
+          },
+          "enabled": false
+        },
+        "backgroundColor": {
+          "enabled": true,
+          "sourceType": 1,
+          "systemColor": "backgroundColor",
+          "systemColorSet": "View",
+          "alpha": 0.3
+        }
+      }
+    }
+  }
+}

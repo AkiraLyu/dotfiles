@@ -96,6 +96,18 @@ stow_configs() {
     stow "${options[@]}" "$@"
 }
 
+link_desktop() {
+    local old="$HOME/.config/xdg-desktop-portal/KDE-portals.conf"
+    local packages=(theme)
+    if [[ $1 != theme ]]; then packages+=("$1"); fi
+    stow_configs de-wm "$HOME" "${packages[@]}"
+    # 仅清理本仓库创建的旧链接，保留手动维护的用户文件。
+    if [[ $1 == kde && -L $old && $(readlink -m "$old") == "$repo_dir/de-wm/kde/.config/xdg-desktop-portal/KDE-portals.conf" ]]; then
+        run unlink "$old"
+    fi
+    run systemctl --user daemon-reload
+}
+
 case "$step" in
     user|dev)
         if [[ $step == user ]]; then
@@ -119,17 +131,21 @@ case "$step" in
             echo '用法：./install.sh [--check] de-wm {kde|niri|umbriel}' >&2
             exit 1
         }
-        stow_configs de-wm "$HOME" "$1"
-        # Niri 包包含专用用户 unit；重读配置，启动仍由会话管理。
-        if [[ $1 == niri ]]; then run systemctl --user daemon-reload; fi
+        link_desktop "$1"
+        ;;
+    theme)
+        (($# == 0)) || { echo '用法：./install.sh [--check] theme' >&2; exit 1; }
+        link_desktop theme
+        run "$repo_dir/scripts/theme.sh"
         ;;
     kde)
         (($# == 0)) || { echo '用法：./install.sh [--check] kde' >&2; exit 1; }
-        stow_configs de-wm "$HOME" kde
+        link_desktop kde
         run env PARU_CONF="$repo_dir/user/paru/.config/paru/paru.conf" paru --sudo run0 -Sy --pkgbuilds
         run env PARU_CONF="$repo_dir/user/paru/.config/paru/paru.conf" paru --sudo run0 \
             -S --needed kde-config kde-mimeapps-export-git
         run kde-config
+        run "$repo_dir/scripts/theme.sh"
         ;;
     papirus)
         (($# == 0)) || { echo '用法：./install.sh [--check] papirus' >&2; exit 1; }
@@ -290,7 +306,8 @@ case "$step" in
   packages          按 packages/ 的当前包清单安装软件
   user [包…]        链接 user/ 的日常配置；省略包名时部署默认清单
   dev [包…]         链接 dev/ 的开发配置；省略包名时部署默认清单
-  de-wm {kde|niri|umbriel}  链接指定会话的本地配置；Niri 额外重读用户 unit
+  de-wm {kde|niri|umbriel}  链接指定会话和共享外观配置，重读用户 unit
+  theme             链接共享配置，补齐 GTK 和 Fcitx5 主题并应用桌面外观
   kde               链接本地 KDE 配置，安装远端组件，再应用设置
   papirus           用 run0 将 Papirus 文件夹图标颜色设为 indigo
   systemd           链接 user/systemd/ 的用户 unit 并重读配置，不启动服务

@@ -10,7 +10,8 @@ autostart = [
 ]
 xwayland = true
 xwayland_native_resolution = true
-xwayland_xsettings = true
+# KDE gtkconfig starts xsettingsd for both Wayland sessions.
+xwayland_xsettings = false
 show_cheatsheet = false
 
 [environment]

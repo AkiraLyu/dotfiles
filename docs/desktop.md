@@ -6,7 +6,7 @@
 
 ## KDE
 
-在 Plasma 会话中运行 `./install.sh kde` 会依次完成三项操作：将 [de-wm/kde/](../de-wm/kde/) 中的本地配置链接到家目录，通过 Paru 从 [pkgbuilds](https://github.com/AkiraLyu/pkgbuilds) 安装 [kde-plugins](https://github.com/AkiraLyu/kde-plugins) 提供的远端组件，最后执行 `kde-config` 写入桌面设置。`kde-config` 会统一应用 Darkly 窗口装饰与控件样式、KWin 规则、Kate 透明边栏启动器，并启用微信毛玻璃特效。日常需要重新写入这套桌面设置时，直接运行以下命令即可：
+在 Plasma 会话中运行 `./install.sh kde` 会将 [de-wm/kde/](../de-wm/kde/) 中的本地配置链接到家目录，通过 Paru 从 [pkgbuilds](https://github.com/AkiraLyu/pkgbuilds) 安装 [kde-plugins](https://github.com/AkiraLyu/kde-plugins) 提供的远端组件，执行 `kde-config` 写入桌面设置，再恢复[共享外观](install.md#共享外观)。`kde-config` 会统一应用 Darkly 窗口装饰与控件样式、KWin 规则、Kate 透明边栏启动器，并启用微信毛玻璃特效。日常需要重新写入这套桌面设置时，直接运行以下命令即可：
 
 ```bash
 kde-config
@@ -32,17 +32,42 @@ kde-mimeapps-export
 
 ### 明暗主题
 
-Fish 中的 `theme` 函数封装了 `kde-config` 软件包提供的 `darkly-theme` 命令（其他 Shell 可直接调用 `darkly-theme`），用于统一管理桌面与终端的明暗配色：
+KDE、Niri 和 Umbriel 共用 [`~/.local/bin/darkly-theme`](../de-wm/theme/.local/bin/darkly-theme)。Niri 和 Umbriel 的 `Mod+Shift+T`、应用启动器的明暗切换项和 Fish 的 `theme` 函数都调用这个入口。安装方法见[共享外观](install.md#共享外观)。`command -v darkly-theme` 应指向用户目录中的命令。
 
-```fish
-theme light    # 应用 Darkly 控件与 LayanLight 亮色方案
-theme dark     # 应用 Darkly 控件与 Layan 暗色方案
-theme toggle   # 在亮色与暗色方案之间切换
-theme apply    # 重新应用当前保存的明暗模式，首次运行默认使用 light
-theme status   # 查看已保存的模式与当前生效的 KDE 配色名称
+```bash
+darkly-theme light    # LayanLight
+darkly-theme dark     # Layan
+darkly-theme toggle   # 根据保存值切换
+darkly-theme apply    # 恢复保存值并重新生成已连接外壳的模板
+darkly-theme status   # 核对保存值、KDE、GTK 和 Noctalia
 ```
 
-执行切换时，`darkly-theme` 会将 Qt 控件与 KWin 窗口装饰设为 `Darkly`、Plasma 桌面主题设为 `darkly-translucent`，按目标模式应用 `LayanLight` 或 `Layan` 配色并同步更新 GTK 3/4 的明暗偏好，随后将当前模式记录到 `~/.local/state/theme/mode`（或 `$XDG_STATE_HOME/theme/mode`）；Fish 的 `theme` 函数会在命令执行成功后自动重载当前终端的提示符与 `ls` 配色。图形会话启动时由 `theme-sync.service` 自动调用 `darkly-theme --quiet apply` 恢复上次保存的模式，日常也可通过应用启动器中的 `Darkly 明暗切换` 入口触发切换。
+用户入口通过文件锁串行处理切换，调用 `kde-config` 软件包中的 `/usr/bin/darkly-theme` 应用 KDE 和 GTK 配色。系统命令保留 `Darkly` 控件、窗口装饰和 `darkly-translucent` 桌面主题，更新 GTK 3/4 与 GSettings 的亮暗偏好，成功后写入 `$XDG_STATE_HOME/theme/mode`，默认路径为 `~/.local/state/theme/mode`，首次使用默认亮色。`theme-sync.service` 通过[用户覆盖配置](../de-wm/theme/.config/systemd/user/theme-sync.service.d/desktop.conf)在登录时恢复保存值。`darkly-kde.path` 监视 `~/.config/kdeglobals`，只有在系统设置中选中与保存值不同的 `LayanLight` 或 `Layan` 时才同步，其他配色不会写入模式文件。
+
+[Noctalia 外观配置](../de-wm/theme/.config/noctalia/appearance.toml) 保留内置 `Noctalia` 调色板，关闭 `sync_color_scheme`。外壳启动后读取保存值，运行期间通过 `theme_mode_changed` 回传用户的切换。入口会检查事件是否仍与外壳的实际模式一致，并忽略由自身触发的重复通知。未运行 Noctalia 时仍可切换 KDE 和 GTK。三个会话的 Settings Portal 均优先使用 GTK，再回退到 KDE。KDE 的 `gtkconfig` 模块负责 GTK 颜色文件和 `xsettingsd`，Umbriel 关闭内置 XSettings 发布功能。
+
+| 组件 | 亮暗切换与保留项 |
+| --- | --- |
+| Noctalia | 栏、程序坞、通知和 OSD 背景不透明度为 `0.30`，浮动面板使用 `glass`，壁纸仍由 Waywallen 管理 |
+| Niri | 内置 `niri` 模板生成 `~/.config/niri/noctalia.kdl`，保留原有背景模糊、窗口规则和透明工作区 |
+| Umbriel | [颜色模板](../de-wm/theme/.config/noctalia/templates/umbriel.toml.in)生成 `~/.config/umbriel/noctalia.toml`，标题栏保留 `CC` 和 `4D` 两档 Alpha，插入提示为 `80`，总览透明背景、阴影、按钮和模糊沿用会话配置 |
+| Noctalia Desktop | [调色板模板](../de-wm/theme/.config/noctalia/templates/desktop.json.in)生成 `~/.config/noctalia-desktop/colors.json`，保留桌面图标布局和标签光晕 |
+| Plasma | Darkly 菜单、菜单栏、工具栏、标签栏和 Dolphin 侧栏不透明度沿用 `60%`，窗口模糊由 Better Blur DX 处理 |
+| GTK、Qt 和 Fcitx5 | 图标使用 `Papirus`，光标使用 `breeze_cursors`、大小 `18`。Fcitx5 经典界面按系统模式选择 `win11-light` 或 `win11-dark` |
+| Kitty、Fish 和 Neovim | Kitty 收到 `SIGUSR1` 后重读配色，保留 `0.8` 背景不透明度和会话模糊设置。Fish 在下次显示提示符时刷新。独立运行的 Neovim 监视模式文件，在 VSCode Light 和 TokyoNight Moon 之间切换 |
+
+[Panel Colorizer 预设](../de-wm/kde/.config/panel-colorizer/presets/)只包含外观参数。新建面板时，可在小组件的预设页选择 `Darkly-Bar-30` 或 `Darkly-Bar-55` 恢复两档顶栏背景不透明度，选择 `Darkly-Dock-R20` 或 `Darkly-Dock-R22` 恢复两种底栏圆角与模糊。已有面板的颜色迁移保留布局、屏幕分配、Alpha 和模糊开关。
+
+Noctalia 的界面设置保存在 `~/.local/state/noctalia/settings.toml`，同名字段会覆盖仓库中的配置。若切换后颜色未更新，可用以下命令检查实际值。内置模板列表应只有 `niri`，Umbriel 使用用户模板，GTK、KDE 和 Kitty 由各自的配置管理。
+
+```bash
+noctalia msg config-get theme.sync_color_scheme
+noctalia msg config-get theme.templates.builtin_ids
+noctalia msg config-get hooks.theme_mode_changed
+systemctl --user status theme-sync.service darkly-kde.path
+```
+
+`theme-sync.service` 是一次性服务，正常执行后显示为 `inactive`，`darkly-kde.path` 在图形会话中保持 `active`。仓库根目录的 `./tests/theme.sh` 用隔离状态检查互相回写、并发切换及外壳缺席时的行为。
 
 ### 应用补丁
 
@@ -62,7 +87,7 @@ wechat-glass-control opacity 0.52
 
 [de-wm/niri/](../de-wm/niri/) 保存 Niri 的 KDL 配置文件、Portal 后端配置以及专用 systemd 用户服务，通过 `./install.sh de-wm niri` 部署并重载用户单元，完整步骤见[安装指南](install.md#niri)。主配置文件 [config.kdl](../de-wm/niri/.config/niri/config.kdl) 按模块引入 `configs/` 子目录下的输入、环境变量、快捷键、动画、窗口规则和显示器设置，并在末尾引入 `~/.config/niri/noctalia.kdl`。会话启动时，`personal-niri.target` 通过 `niri.service.wants/` 随 Niri 服务一同拉起，负责管理 `niri-noctalia.service` 及文本、图片剪贴板监听服务；Polkit 认证代理则由 `user/systemd/` 中的 `polkit-agent.service` 统一拉起。
 
-Noctalia 外壳自身的设置与插件由应用在家目录中独立维护，新设备上首次进入会话或恢复 `~/.config/niri/noctalia.kdl` 后，先按实机核对显示器名称与路径配置，再通过以下命令检查配置语法及服务状态：
+Noctalia 生成的 `noctalia.kdl` 是可选文件，首次启动前可以直接校验主配置。新设备需按实机核对显示器名称和路径，再检查服务状态。
 
 ```bash
 niri validate -c "$HOME/.config/niri/config.kdl"
@@ -71,7 +96,7 @@ systemctl --user status personal-niri.target niri-noctalia.service
 
 ## Umbriel
 
-[de-wm/umbriel/](../de-wm/umbriel/) 保存 Umbriel 合成器的主入口配置、模块化子配置、自定义动画着色器、Portal 后端配置及 XWayland 资源脚本，通过 `./install.sh de-wm umbriel` 部署到家目录，完整步骤见[安装指南](install.md#umbriel)。主入口文件 [config.toml](../de-wm/umbriel/.config/umbriel/config.toml) 通过 `[include]` 引入 `configs/` 子目录下的 9 份配置文件（`general.toml`、`outputs.toml`、`input.toml`、`appearance.toml`、`animation.toml`、`layout.toml`、`keybinds.toml`、`window-rules.toml` 与 `layer-rules.toml`），并将 `noctalia.toml` 列在 `[include.optional]` 下。其中 `configs/animation.toml` 引用 `shaders/` 子目录下的 `window_open.glsl` 与 `window_close.glsl` 提供窗口开关动画效果，`configs/appearance.toml` 提供完整的 `[colors]` 默认配色，使新设备在尚未生成 `noctalia.toml` 时也能正常加载配置，快捷键、滚动布局、图层模糊和窗口规则与 Niri 会话保持对齐。会话启动时由 `configs/general.toml` 中的 `[general] autostart` 依次拉起 `noctalia`、`kwalletd6`、`/usr/lib/pam_kwallet_init` 和 `$HOME/.config/umbriel/scripts/xconfig.sh`（合并 `.Xresources` 中的字体 DPI 与光标设置），Polkit 认证代理由 `user/systemd/` 中的 `polkit-agent.service` 随图形会话自动启动。
+[de-wm/umbriel/](../de-wm/umbriel/) 保存 Umbriel 合成器的主入口配置、模块化子配置、自定义动画着色器、Portal 后端配置及 XWayland 资源脚本，通过 `./install.sh de-wm umbriel` 部署到家目录，完整步骤见[安装指南](install.md#umbriel)。主入口文件 [config.toml](../de-wm/umbriel/.config/umbriel/config.toml) 通过 `[include]` 引入 `configs/` 子目录下的 9 份配置文件（`general.toml`、`outputs.toml`、`input.toml`、`appearance.toml`、`animation.toml`、`layout.toml`、`keybinds.toml`、`window-rules.toml` 与 `layer-rules.toml`），并将 `noctalia.toml` 列在 `[include.optional]` 下。其中 `configs/animation.toml` 引用 `shaders/` 子目录下的 `window_open.glsl` 与 `window_close.glsl` 提供窗口开关动画效果，`configs/appearance.toml` 提供完整的 `[colors]` 默认配色，使新设备在尚未生成 `noctalia.toml` 时也能正常加载配置，快捷键、滚动布局、图层模糊和窗口规则与 Niri 会话保持对齐。会话启动时由 `configs/general.toml` 中的 `[general] autostart` 依次拉起 `noctalia`、`kwalletd6`、`/usr/lib/pam_kwallet_init`、`$HOME/.config/umbriel/scripts/xconfig.sh`（合并 `.Xresources` 中的字体 DPI 与光标设置）和 `noctalia-desktop`，Polkit 认证代理由 `user/systemd/` 中的 `polkit-agent.service` 随图形会话自动启动。
 
 迁移到其他设备前，先根据 `umbriel outputs` 的实机输出核对 `configs/outputs.toml` 中的显示器名称、分辨率与缩放比例，部署后可通过以下命令校验配置语法与会话服务状态：
 
