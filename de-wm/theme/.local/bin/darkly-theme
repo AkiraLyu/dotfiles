@@ -3,22 +3,47 @@
 set -euo pipefail
 backend=/usr/bin/darkly-theme
 state=${XDG_STATE_HOME:-$HOME/.local/state}/theme
+quiet=false
 if [[ ${1:-} == --quiet ]]; then
     shift
+    quiet=true
     exec >/dev/null
 fi
+
 saved_mode() {
     if [[ -f $state/mode ]]; then cat -- "$state/mode"; else echo light; fi
+}
+
+# mode 只保存实际配色，Kitty、Fish 和 Neovim 都从这里读取 light 或 dark。
+selected_mode() {
+    if [[ -f $state/auto ]]; then echo auto; else saved_mode; fi
+}
+
+scheduled_mode() {
+    local hour
+    hour=$(date +%H)
+    if ((10#$hour >= 8 && 10#$hour < 20)); then echo light; else echo dark; fi
 }
 
 shell_mode() {
     timeout 3s noctalia msg theme-mode-get 2>/dev/null
 }
 
+usage() {
+    echo '用法：darkly-theme [--quiet] light|dark|auto|toggle|apply|status'
+    echo 'auto 按本地时间每天 08:00 切换为亮色，20:00 切换为暗色。'
+    echo 'toggle 按亮色、暗色、自动的顺序循环。apply 重新应用当前选择。'
+}
+
 action=${1:-status}
-if (($# > 1)); then exec "$backend" "$@"; fi
+if (($# > 1)); then usage >&2; exit 1; fi
 case "$action" in
+    -h|--help) usage; exit 0 ;;
     status)
+        printf '当前选择为 %s\n' "$(selected_mode)"
+        if [[ -f $state/auto ]]; then
+            echo '按本地时间 08:00 切换为亮色，20:00 切换为暗色。'
+        fi
         "$backend" "$@"
         printf 'GTK 亮暗偏好为 %s\n' "$(gsettings get org.gnome.desktop.interface color-scheme)"
         if current=$(shell_mode); then
@@ -27,8 +52,8 @@ case "$action" in
             echo 'Noctalia 未连接'
         fi
         exit 0 ;;
-    light|dark|apply|toggle|--from-kde|--from-noctalia|--noctalia-started) ;;
-    *) exec "$backend" "$@" ;;
+    light|dark|auto|apply|toggle|--from-kde|--from-noctalia|--noctalia-started|--from-timer) ;;
+    *) usage >&2; exit 1 ;;
 esac
 
 sync_shell() {
@@ -44,36 +69,78 @@ sync_shell() {
 }
 
 sync_theme() {
-    local mode current
+    local selection mode current
     case "$action" in
-        --noctalia-started)
-            mode=$(saved_mode)
-            [[ $mode == light || $mode == dark ]] || return 1
-            sync_shell "$mode"
-            return ;;
+        toggle)
+            case $(selected_mode) in
+                light) selection=dark ;;
+                dark) selection=auto ;;
+                auto) selection=light ;;
+                *) return 1 ;;
+            esac ;;
+        apply|--noctalia-started) selection=$(selected_mode) ;;
+        --from-timer)
+            [[ -f $state/auto ]] || return 0
+            selection=auto ;;
         --from-noctalia)
-            mode=${NOCTALIA_THEME_MODE:-}
-            [[ $mode == light || $mode == dark ]] || return 1
+            selection=${NOCTALIA_THEME_MODE:-}
+            [[ $selection == light || $selection == dark ]] || return 1
             # 忽略本入口发起的回调，以及快速连按后才到达的旧事件。
-            [[ $mode != "$(saved_mode)" ]] || return 0
+            [[ $selection != "$(saved_mode)" ]] || return 0
             current=$(shell_mode) || return 0
-            [[ $current == "$mode" ]] || return 0 ;;
+            [[ $current == "$selection" ]] || return 0 ;;
         --from-kde)
             case $(kreadconfig6 --file kdeglobals --group General --key ColorScheme) in
-                LayanLight) mode=light ;;
-                Layan) mode=dark ;;
+                LayanLight) selection=light ;;
+                Layan) selection=dark ;;
                 *) return 0 ;;
             esac
-            [[ $mode != "$(saved_mode)" ]] || return 0 ;;
-        *) mode=$action ;;
+            [[ $selection != "$(saved_mode)" ]] || return 0 ;;
+        *) selection=$action ;;
     esac
 
+    case "$selection" in
+        auto)
+            # 刚部署配置的会话也能立即开始定时切换。
+            if [[ $action == auto || $action == toggle ]]; then
+                systemctl --user start darkly-auto.timer
+            fi
+            mode=$(scheduled_mode) ;;
+        light|dark) mode=$selection ;;
+        *) echo '无效的主题状态，请重新选择 light、dark 或 auto。' >&2; return 1 ;;
+    esac
+
+    if [[ -f $state/mode && $mode == "$(saved_mode)" ]]; then
+        case $action in
+            --from-timer) return 0 ;;
+            --noctalia-started) sync_shell "$mode"; return ;;
+        esac
+    fi
+
     "$backend" "$mode"
-    mode=$(saved_mode)
-    if [[ $mode != light && $mode != dark ]]; then return 1; fi
+    # 后端成功后再保存选择，避免失败的手动切换取消自动模式。
+    if [[ $selection == auto && ! -f $state/auto ]]; then
+        touch "$state/auto"
+    elif [[ $selection != auto && -f $state/auto ]]; then
+        unlink "$state/auto"
+    fi
     # Kitty 收到 SIGUSR1 后重新执行 dynamic.fish，保留会话专用模糊设置。
     pkill -USR1 -u "$UID" -x kitty || :
     if [[ $action != --from-noctalia ]]; then sync_shell "$mode"; fi
+
+    # 进入或退出自动模式时，实际颜色可能不变。
+    if ! $quiet && [[ $action == toggle || $action == auto ]]; then
+        local label
+        case $selection in
+            light) label=亮色 ;;
+            dark) label=暗色 ;;
+            auto) label='自动（08:00 亮色，20:00 暗色）' ;;
+        esac
+        printf '当前选择为 %s\n' "$label"
+        if [[ ! -t 1 ]] && command -v notify-send >/dev/null; then
+            timeout 2s notify-send -t 1800 Darkly "$label" || :
+        fi
+    fi
 }
 
 # 整个读、改、写过程共用一把锁。调用外部工具时不向子进程传递锁。

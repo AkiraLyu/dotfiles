@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Darkly Theme
+Name[zh_CN]=Darkly 明暗切换
+Comment=Cycle through light, dark and automatic modes
+Comment[zh_CN]=依次切换亮色、暗色和自动模式
+Exec=darkly-theme toggle
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;
+Actions=Light;Dark;Auto;
+
+[Desktop Action Light]
+Name=Light
+Name[zh_CN]=亮色
+Exec=darkly-theme light
+
+[Desktop Action Dark]
+Name=Dark
+Name[zh_CN]=暗色
+Exec=darkly-theme dark
+
+[Desktop Action Auto]
+Name=Automatic (light from 08:00 to 20:00)
+Name[zh_CN]=自动（08:00 至 20:00 使用亮色）
+Exec=darkly-theme auto

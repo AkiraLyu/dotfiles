@@ -1,0 +1,9 @@
+[Unit]
+Description=Apply the current light or dark theme in automatic mode
+Requisite=graphical-session.target
+After=graphical-session.target theme-sync.service
+PartOf=personal-graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/darkly-theme --quiet --from-timer

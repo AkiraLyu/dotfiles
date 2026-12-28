@@ -32,17 +32,20 @@ kde-mimeapps-export
 
 ### 明暗主题
 
-KDE、Niri 和 Umbriel 共用 [`~/.local/bin/darkly-theme`](../de-wm/theme/.local/bin/darkly-theme)。Niri 和 Umbriel 的 `Mod+Shift+T`、应用启动器的明暗切换项和 Fish 的 `theme` 函数都调用这个入口。安装方法见[共享外观](install.md#共享外观)。`command -v darkly-theme` 应指向用户目录中的命令。
+KDE、Niri 和 Umbriel 共用 [`~/.local/bin/darkly-theme`](../de-wm/theme/.local/bin/darkly-theme)。运行 `darkly-theme auto` 或在 Fish 中运行 `theme auto` 后，桌面按系统本地时间在 08:00 切换为亮色，在 20:00 切换为暗色。Niri 和 Umbriel 的 `Mod+Shift+T`、[启动器的明暗切换项](../de-wm/theme/.local/share/applications/theme-toggle.desktop)和 `darkly-theme toggle` 都按亮色、暗色、自动的顺序循环。循环顺序取决于所选模式，即使自动模式白天已经显示亮色，再按一次也会切到固定亮色。支持桌面操作的启动器还可直接选择三种模式。安装方法见[共享外观](install.md#共享外观)。`command -v darkly-theme` 应指向用户目录中的命令。
 
 ```bash
-darkly-theme light    # LayanLight
-darkly-theme dark     # Layan
-darkly-theme toggle   # 根据保存值切换
-darkly-theme apply    # 恢复保存值并重新生成已连接外壳的模板
-darkly-theme status   # 核对保存值、KDE、GTK 和 Noctalia
+darkly-theme light    # 固定亮色 LayanLight
+darkly-theme dark     # 固定暗色 Layan
+darkly-theme auto     # 按本地时间选择配色
+darkly-theme toggle   # 亮色 → 暗色 → 自动 → 亮色
+darkly-theme apply    # 重新应用所选模式并刷新外壳模板
+darkly-theme status   # 核对所选模式、实际配色、KDE、GTK 和 Noctalia
 ```
 
-用户入口通过文件锁串行处理切换，调用 `kde-config` 软件包中的 `/usr/bin/darkly-theme` 应用 KDE 和 GTK 配色。系统命令保留 `Darkly` 控件、窗口装饰和 `darkly-translucent` 桌面主题，更新 GTK 3/4 与 GSettings 的亮暗偏好，成功后写入 `$XDG_STATE_HOME/theme/mode`，默认路径为 `~/.local/state/theme/mode`，首次使用默认亮色。`theme-sync.service` 通过[用户覆盖配置](../de-wm/theme/.config/systemd/user/theme-sync.service.d/desktop.conf)在登录时恢复保存值。`darkly-kde.path` 监视 `~/.config/kdeglobals`，只有在系统设置中选中与保存值不同的 `LayanLight` 或 `Layan` 时才同步，其他配色不会写入模式文件。
+用户入口通过文件锁串行处理切换，调用 `kde-config` 软件包中的 `/usr/bin/darkly-theme` 应用 KDE 和 GTK 配色。系统命令保留 `Darkly` 控件、窗口装饰和 `darkly-translucent` 桌面主题，更新 GTK 3/4 与 GSettings 的亮暗偏好，成功后将实际配色 `light` 或 `dark` 写入 `$XDG_STATE_HOME/theme/mode`，默认路径为 `~/.local/state/theme/mode`。同目录下的 `auto` 文件表示已选择自动模式。首次使用默认固定亮色，已有的手动选择继续生效。
+
+`theme-sync.service` 通过[用户覆盖配置](../de-wm/theme/.config/systemd/user/theme-sync.service.d/desktop.conf)在图形登录时恢复所选模式，并启动 [`darkly-auto.timer`](../de-wm/theme/.config/systemd/user/darkly-auto.timer)。自动模式在登录、到达切换时间、系统时钟跳变或时区变化时重新读取本地时间。若休眠期间错过切换时间，唤醒后按当时的时段应用配色。手动模式下，定时任务直接退出。`darkly-kde.path` 监视 `~/.config/kdeglobals`。在 KDE 中选择与当前配色不同的 `LayanLight` 或 `Layan`，或在 Noctalia 中切到另一种配色，都会固定使用新配色并退出自动模式。重复通知和其他 KDE 配色保留当前选择。
 
 [Noctalia 外观配置](../de-wm/theme/.config/noctalia/appearance.toml) 保留内置 `Noctalia` 调色板，关闭 `sync_color_scheme`。外壳启动后读取保存值，运行期间通过 `theme_mode_changed` 回传用户的切换。入口会检查事件是否仍与外壳的实际模式一致，并忽略由自身触发的重复通知。未运行 Noctalia 时仍可切换 KDE 和 GTK。三个会话的 Settings Portal 均优先使用 GTK，再回退到 KDE。KDE 的 `gtkconfig` 模块负责 GTK 颜色文件和 `xsettingsd`，Umbriel 关闭内置 XSettings 发布功能。
 
@@ -66,9 +69,10 @@ noctalia msg config-get theme.sync_color_scheme
 noctalia msg config-get theme.templates.builtin_ids
 noctalia msg config-get hooks.theme_mode_changed
 systemctl --user status theme-sync.service darkly-kde.path
+systemctl --user list-timers darkly-auto.timer
 ```
 
-`theme-sync.service` 是一次性服务，正常执行后显示为 `inactive`，`darkly-kde.path` 在图形会话中保持 `active`。仓库根目录的 `./tests/theme.sh` 用隔离状态检查互相回写、并发切换及外壳缺席时的行为。
+`theme-sync.service` 和 `darkly-auto.service` 是一次性服务，正常执行后显示为 `inactive`。`darkly-kde.path` 和 `darkly-auto.timer` 在图形会话中保持 `active`。仓库根目录的 `./tests/theme.sh` 用隔离状态检查时段边界、时区变化、登录恢复、并发切换、外壳缺席和重复回调。
 
 ### 应用补丁
 
