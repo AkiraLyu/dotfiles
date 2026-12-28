@@ -81,8 +81,12 @@ match.title = "License Info"
 default_floating = true
 
 [[window_rule]]
-match.app_id = "kitty"
+match.app_id = "^kitty$"
 title_bar = "on"
+# Keep the whole frame on Umbriel's live blur, including when Kitty requests its own.
+blur_client_requests = false
+# Light fallback until Noctalia renders the mode-specific rule.
+title_bar_background_unfocused = "#F8F8F8CC"
 default_floating = true
 default_floating_size_px = { width = 973, height = 627 }
 

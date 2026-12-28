@@ -8,6 +8,8 @@ corner_radius = 12
 [appearance.blur]
 enabled = true
 optimized = false
+# Share one blur region across translucent server decorations and the client.
+include_title_bar = true
 passes = 1
 radius = 3
 noise = 0.03

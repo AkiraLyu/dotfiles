@@ -6,6 +6,36 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export HOME=$tmp XDG_STATE_HOME=$tmp/state PATH="$tmp:$PATH"
 mode=$XDG_STATE_HOME/theme/mode
+
+# 用真实模板和 Kitty 配置核对聚焦、失焦两种状态的背景色和 Alpha。
+if command -v kitty >/dev/null && command -v noctalia >/dev/null; then
+    (
+        export XDG_CONFIG_HOME="$tmp/config" XDG_RUNTIME_DIR="$tmp" XDG_CURRENT_DESKTOP=umbriel
+        export GSETTINGS_BACKEND=memory
+        export KITTY_CONFIG_DIRECTORY="$root/user/kitty/.config/kitty"
+        template="$root/de-wm/theme/.config/noctalia/templates/umbriel.toml.in"
+        mkdir -p "${mode%/*}"
+        for variant in light dark; do
+            echo "$variant" > "$mode"
+            noctalia theme /usr/share/noctalia/assets/noctalia-wallpaper.png \
+                --default-mode "$variant" -r "$template:$tmp/umbriel.toml"
+            kitty +runpy '
+import os, tomllib
+from kitty.config import load_config
+opts = load_config(os.path.join(os.environ["KITTY_CONFIG_DIRECTORY"], "kitty.conf"))
+bg = opts.background
+rgba = f"#{bg.red:02x}{bg.green:02x}{bg.blue:02x}{round(255 * opts.background_opacity):02x}"
+with open(os.path.expanduser("~/umbriel.toml"), "rb") as f:
+    rules = tomllib.load(f)["window_rule"]
+rule = next(r for r in rules if r["match"]["app_id"] == "^kitty$")
+for key in ("title_bar_background", "title_bar_background_unfocused"):
+    assert rule[key].lower() == rgba, (key, rule[key], rgba)
+'
+        done
+        unlink "$mode"
+    )
+fi
+
 sed 's|^backend=/usr/bin/darkly-theme$|backend=$HOME/backend|' \
     "$root/de-wm/theme/.local/bin/darkly-theme" > "$tmp/darkly-theme"
 grep -q '^backend=\$HOME/backend$' "$tmp/darkly-theme"
