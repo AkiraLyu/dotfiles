@@ -147,6 +147,8 @@ findbar {
 
   #nav-bar,
   #PersonalToolbar:not([collapsed], [moz-collapsed], [hidden]) {
+    /* 新窗口的工具栏可能尚未设置 brighttext，直接沿用主题的工具栏明暗设置。 */
+    color-scheme: var(--toolbar-color-scheme, light dark) !important;
     box-sizing: border-box !important;
     border: 1px solid var(--chrome-content-separator-color) !important;
     border-radius: var(--uc-panel-radius) !important;
@@ -177,9 +179,13 @@ findbar {
       100% - var(--uc-sidebar-collapsed-width) - var(--chrome-window-gap, 0px)
     ) !important;
     overflow: clip !important;
-    background-color: var(--uc-panel-background) !important;
+    background-color: var(--uc-bookmarks-background) !important;
     background-image: none !important;
-    color: var(--uc-text-subtle) !important;
+    color: var(--uc-bookmarks-text) !important;
+
+    &:-moz-window-inactive {
+      background-color: var(--uc-bookmarks-background-inactive) !important;
+    }
   }
 
   /* 全屏时书签栏被原生样式隐藏，侧栏无需向上延伸。 */
@@ -204,132 +210,66 @@ findbar {
   }
 }
 
-/* ============================================================
- * Firefox Context Menu
- * Match Firefox App Menu style
- * ============================================================ */
+/* 网页可以指定自己的明暗模式，右键菜单仍跟随浏览器界面。 */
+#contentAreaContextMenu {
+  color-scheme: inherit !important;
+}
 
-
-/* ---------- 整个右键菜单 ---------- */
-
+/* Firefox 用这些变量绘制菜单面板、子菜单和分隔线。 */
 menupopup {
-    /* 面板 */
-    --panel-background-color: var(--uc-menu-background) !important;
-    --panel-text-color: var(--uc-menu-text) !important;
-    --panel-border-color: var(--uc-menu-border) !important;
-
-    /* 截图中的大圆角 */
-    --panel-border-radius: var(--uc-menu-radius) !important;
-
-    /* 内容与边缘之间的距离 */
-    --panel-padding: 8px 0 !important;
-
-    /* 菜单项 */
-    --menuitem-border-radius: var(--uc-menu-item-radius) !important;
-    --menuitem-margin: 2px 10px !important;
-    --menuitem-padding: 7px 10px !important;
-
-    /* 分隔线 */
-    --panel-separator-color: var(--uc-menu-separator) !important;
-
-    color: var(--uc-menu-text) !important;
+  --panel-background-color: var(--uc-menu-background) !important;
+  --panel-text-color: var(--uc-menu-text) !important;
+  --panel-border-color: var(--uc-menu-border) !important;
+  --panel-separator-color: var(--uc-menu-separator) !important;
+  --panel-box-shadow: var(--uc-menu-shadow) !important;
+  --panel-border-radius: var(--uc-menu-radius) !important;
+  --panel-padding: 8px 0 !important;
+  --menuitem-border-radius: var(--uc-menu-item-radius) !important;
+  color: var(--uc-menu-text) !important;
 }
 
-
-/* ---------- 外部卡片 ---------- */
-
-menupopup::part(content) {
-    border-radius: var(--uc-menu-radius) !important;
-
-    border: 1px solid var(--uc-menu-border) !important;
-
-    background: var(--uc-menu-background) !important;
-
-    box-shadow: var(--uc-menu-shadow) !important;
+menupopup > :is(menu, menuitem) {
+  min-height: 26px !important;
+  margin: 0 10px !important;
+  padding: 2px 10px !important;
 }
 
+/* 顶部导航按钮位于 menugroup 内，沿用原有尺寸，与普通菜单项共用交互颜色。 */
+menupopup :is(menu, menuitem)[_moz-menuactive]:not([disabled]) {
+  color: var(--uc-menu-text) !important;
+  background-color: var(--uc-menu-hover) !important;
 
-/* ---------- 普通菜单项 ---------- */
-menupopup > menu,
-menupopup > menuitem {
-    min-height: 26px !important;
-    margin: 0 10px !important;
-    padding: 2px 10px !important;
-}
-
-/* ---------- 鼠标悬停 ---------- */
-
-menupopup > menu[_moz-menuactive="true"]:not([disabled]),
-menupopup > menuitem[_moz-menuactive="true"]:not([disabled]) {
-    color: var(--uc-menu-text) !important;
-
-    /* 截图中 hover 大约就是 #ddd */
-    background-color: var(--uc-menu-hover) !important;
-}
-
-
-/* ---------- 点击时稍微深一点 ---------- */
-
-menupopup > menu[_moz-menuactive="true"]:active,
-menupopup > menuitem[_moz-menuactive="true"]:active {
+  &:active {
     background-color: var(--uc-menu-active) !important;
+  }
 }
 
-
-/* ---------- 快捷键，例如 Ctrl+C ---------- */
+menupopup :is(menu, menuitem)[disabled] {
+  color: var(--uc-menu-disabled) !important;
+}
 
 menupopup .menu-accel {
-    color: var(--uc-menu-muted) !important;
-
-    margin-inline-start: 22px !important;
+  margin-inline-start: 22px !important;
 }
 
-
-/* ---------- 子菜单箭头 ---------- */
+menupopup :not([disabled]) > .menu-accel {
+  color: var(--uc-menu-muted) !important;
+}
 
 menupopup > menu::after {
-    opacity: 0.55 !important;
-
-    margin-inline-start: 18px !important;
+  opacity: 0.55 !important;
+  margin-inline-start: 18px !important;
 }
-
-
-/* ---------- 分隔线 ---------- */
 
 menupopup > menuseparator {
-    padding-block: 5px !important;
-    margin-inline: 10px !important;
+  padding-block: 5px !important;
+  margin-inline: 10px !important;
 }
-
-menupopup > menuseparator::before {
-    border-top: 1px solid var(--uc-menu-separator) !important;
-}
-
-
-/* ---------- 禁用项目 ---------- */
-
-menupopup > menu[disabled],
-menupopup > menuitem[disabled] {
-    color: var(--uc-menu-disabled) !important;
-}
-
-
-/* ---------- 防止菜单文字过于紧凑 ---------- */
 
 menupopup .menu-text {
-    margin-inline: 0 !important;
+  margin-inline: 0 !important;
 }
-
-
-/* ---------- 图标与文字间距 ---------- */
 
 menupopup .menu-icon {
-    margin-inline-end: 8px !important;
-}
-
-
-/* ---------- checkbox / radio 等 ---------- */
-
-menupopup menuitem[checked="true"] {
-    border-radius: var(--uc-menu-item-radius) !important;
+  margin-inline-end: 8px !important;
 }

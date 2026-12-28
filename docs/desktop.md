@@ -54,6 +54,7 @@ darkly-theme status   # 核对保存值、KDE、GTK 和 Noctalia
 | Noctalia Desktop | [调色板模板](../de-wm/theme/.config/noctalia/templates/desktop.json.in)生成 `~/.config/noctalia-desktop/colors.json`，保留桌面图标布局和标签光晕 |
 | Plasma | Darkly 菜单、菜单栏、工具栏、标签栏和 Dolphin 侧栏不透明度沿用 `60%`，窗口模糊由 Better Blur DX 处理 |
 | GTK、Qt 和 Fcitx5 | 图标使用 `Papirus`，光标使用 `breeze_cursors`、大小 `18`。Fcitx5 经典界面按系统模式选择 `win11-light` 或 `win11-dark` |
+| Firefox | [跟随设备](#firefox)时，浏览器通过 Settings Portal 接收明暗偏好，当前窗口随 `darkly-theme` 切换 |
 | Kitty、Fish 和 Neovim | Kitty 收到 `SIGUSR1` 后重读配色，保留 `0.8` 背景不透明度和会话模糊设置。Fish 在下次显示提示符时刷新。独立运行的 Neovim 监视模式文件，在 VSCode Light 和 TokyoNight Moon 之间切换 |
 
 [Panel Colorizer 预设](../de-wm/kde/.config/panel-colorizer/presets/)只包含外观参数。新建面板时，可在小组件的预设页选择 `Darkly-Bar-30` 或 `Darkly-Bar-55` 恢复两档顶栏背景不透明度，选择 `Darkly-Dock-R20` 或 `Darkly-Dock-R22` 恢复两种底栏圆角与模糊。已有面板的颜色迁移保留布局、屏幕分配、Alpha 和模糊开关。
@@ -116,7 +117,24 @@ run0 papirus-folders -D
 
 ## Firefox
 
-运行 `./install.sh firefox PROFILE` 会将 [user/firefox/](../user/firefox/) 下的配置文件链接到指定的 Firefox 配置根目录。其中 [user.js](../user/firefox/user.js) 开启自定义样式支持并将浏览器首页设为内置的 `about:home`，`chrome/` 目录提供隐藏原生标签栏、对齐侧边栏与书签栏以及多容器标签页边框的界面样式，`sidebery.css` 与 `uBlacklist.txt` 则提供扩展样式与搜索结果屏蔽规则。浏览器的账户、书签和扩展列表通过 Firefox Sync 同步恢复；待 Sidebery 与 uBlacklist 扩展安装完成后，在两个扩展的设置页面中手动导入配置根目录下的对应规则文件，并重启 Firefox 即可还原完整界面。
+按[安装指南](install.md#firefox)运行 `./install.sh firefox PROFILE`，将 [user/firefox/](../user/firefox/) 中的文件链接到已有的 Firefox 配置根目录。[user.js](../user/firefox/user.js) 开启自定义样式、Nova 界面和垂直标签页，将首页设为 `about:home`。修改已链接的 `user.js` 或 `chrome/` 下的样式后，完全退出并重新启动 Firefox 即可加载改动。
+
+### 界面配色与布局
+
+在 `about:addons` 的主题页面将外观设为跟随设备，保留支持浅色和深色的主题，如 Lavender。选择跟随设备时，Firefox 会清除 `ui.systemUsesDarkTheme` 的手动设置。`darkly-theme` 更新 GTK 的 `color-scheme` 后，Firefox 通过 Settings Portal 接收变化，已打开的窗口会直接切换配色。网页外观设为自动，支持 `prefers-color-scheme` 的网页可据此调整颜色。
+
+[theme.css](../user/firefox/chrome/theme.css) 用 `light-dark()` 为同一个变量指定浅色和深色值，Firefox 根据各界面区域的 `color-scheme` 选择对应的颜色。[userChrome.css](../user/firefox/chrome/userChrome.css) 和 [userContent.css](../user/firefox/chrome/userContent.css) 都导入这份文件，分别控制浏览器界面和页面内容。单独调整书签栏或右键菜单的配色时，修改 `theme.css` 中的 `--uc-bookmarks-*` 或 `--uc-menu-*` 变量。修改共用的 `--uc-panel-background` 会同时改变地址栏输入框、新标签页和 Sidebery 活动标签页的背景。
+
+| 界面区域 | 配色与布局 |
+| --- | --- |
+| 导航栏与书签栏 | 两栏都读取 Firefox 主题的 `--toolbar-color-scheme`。深色模式下，两栏底色相同，窗口失去焦点时同步变色。浅色书签栏沿用面板底色。书签栏高 `32px`，左侧为折叠的侧边栏留出 `40px` |
+| 右键菜单 | `userChrome.css` 控制网页和书签的原生菜单，`userContent.css` 控制 Sidebery 的菜单。两者共用背景、文字、分隔线、悬停、按下和禁用状态的颜色 |
+| 侧边栏 | [sidebar.css](../user/firefox/chrome/sidebar.css) 控制侧边栏的折叠、悬停展开和全屏隐藏。`userContent.css` 设置 Sidebery 内部的配色及多容器标签页边框 |
+| 首页与新标签页 | `userContent.css` 设置背景、搜索框位置和快捷方式样式，背景图来自 [firefox.png](../user/firefox/chrome/firefox.png) |
+
+### 扩展配置
+
+通过 Firefox Sync 恢复书签和扩展列表后，在 Sidebery 的样式编辑器中导入 [sidebery.css](../user/firefox/sidebery.css)，在 uBlacklist 的设置中导入 [uBlacklist.txt](../user/firefox/uBlacklist.txt)。Sidebery 单独保存导入的标签页尺寸、字体和折叠布局等规则。修改 `sidebery.css` 后需要重新导入，单独修改 `chrome/` 下的配色时无需重新导入。
 
 ## Carillon
 

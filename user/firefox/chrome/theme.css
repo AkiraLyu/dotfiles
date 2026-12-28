@@ -31,7 +31,7 @@
   --uc-header-divider: light-dark(#d5c967, #403c21);
   --uc-sidebar-tab-selected-bg: light-dark(#f6f0d9, #353117);
 
-  /* Bookmarks bar, active tab, URL bar, and new tab page (Chrome SysBase). */
+  /* Active tab, URL bar, and new tab page (Chrome SysBase). */
   --uc-panel-background-light: #fef9eb;
   --uc-panel-background-dark: #403c21;
   --uc-panel-background: light-dark(
@@ -69,6 +69,17 @@
   --uc-text-subtle: light-dark(#49473d, #cbc6b9);
   --uc-icon-color: var(--uc-text-secondary);
 
+  /* 浅色书签栏沿用面板配色，深色书签栏跟随导航栏。 */
+  --uc-bookmarks-background: light-dark(
+    var(--uc-panel-background-light),
+    var(--uc-header-background)
+  );
+  --uc-bookmarks-background-inactive: light-dark(
+    var(--uc-panel-background-light),
+    var(--uc-frame-background-inactive-dark)
+  );
+  --uc-bookmarks-text: light-dark(var(--uc-text-subtle), var(--uc-text-primary));
+
   /* Primary accent, focus ring, and links (Chrome SysPrimary). */
   --uc-accent: light-dark(#696001, #d5c967);
   --uc-accent-hover: light-dark(#5b5300, #e2d674);
@@ -93,15 +104,15 @@
   /* New tab page background (Chrome kColorNewTabPageBackground). */
   --uc-ntp-background: var(--uc-panel-background);
 
-  /* Both context menus keep Chrome's light SysSurface appearance, including in dark mode. */
-  --uc-menu-background: #fffbff;
-  --uc-menu-text: #1d1c14;
-  --uc-menu-border: transparent;
-  --uc-menu-hover: #f2eef1;
-  --uc-menu-active: #edeaed;
-  --uc-menu-muted: #49473d;
-  --uc-menu-disabled: #5f6368;
-  --uc-menu-separator: #f2e580;
+  /* Firefox 原生菜单和 Sidebery 菜单共用弹窗底色与文字色。 */
+  --uc-menu-background: var(--uc-popup-background);
+  --uc-menu-text: var(--uc-text-primary);
+  --uc-menu-border: light-dark(transparent, var(--uc-border-color));
+  --uc-menu-hover: light-dark(#f2eef1, var(--uc-hover-bg));
+  --uc-menu-active: light-dark(#edeaed, var(--uc-active-bg));
+  --uc-menu-muted: var(--uc-text-subtle);
+  --uc-menu-disabled: light-dark(#5f6368, #9b978c);
+  --uc-menu-separator: light-dark(#f2e580, var(--uc-divider-color));
   --uc-menu-radius: 22px;
   --uc-menu-item-radius: 18px;
   --uc-menu-shadow:

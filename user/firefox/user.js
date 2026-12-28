@@ -1,6 +1,9 @@
 user_pref("layout.css.devPixelsPerPx", "-1");
 user_pref("mousewheel.default.delta_multiplier_y", 80);
 user_pref("widget.use-xdg-desktop-portal.file-picker", 1);
+// 通过 Settings Portal 接收 darkly-theme 的明暗偏好。跟随设备时需清除 ui.systemUsesDarkTheme。
+user_pref("widget.use-xdg-desktop-portal.settings", 1);
+user_pref("layout.css.prefers-color-scheme.content-override", 2);
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
 user_pref("browser.startup.homepage", "about:home");
 user_pref("widget.gtk.rounded-bottom-corners.enabled", true);

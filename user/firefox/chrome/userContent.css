@@ -232,7 +232,6 @@
     background: var(--ctx-menu-bg) !important;
     color: var(--ctx-menu-fg) !important;
     border-radius: var(--ctx-menu-border-radius) !important;
-    color-scheme: light !important;
   }
 
   /* 用不透明面板代替扩展原有的主题色叠层，主菜单和子菜单保持一致。 */
@@ -293,7 +292,7 @@
     opacity: 1 !important;
   }
 
-  /* 键盘选中与鼠标悬停使用同样的灰色底，保留容器/颜色菜单的彩色标记。 */
+  /* 键盘选中与鼠标悬停共用底色，保留容器和颜色菜单的彩色标记。 */
   .CtxMenu :is(.opt, .icon-opt):not(
       [data-inactive="true"], [data-separator="true"]
     ):is(:hover, [data-selected="true"])::before {
