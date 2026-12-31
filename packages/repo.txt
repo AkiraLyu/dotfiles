@@ -146,6 +146,7 @@ pnpm
 podman
 podman-compose
 powertop
+pyright
 python-matplotlib
 python-mido
 python-numpy
@@ -200,6 +201,7 @@ vim
 vim-nerdtree
 virt-manager
 vnstat
+vscode-json-languageserver
 vulkan-intel
 waydroid
 wget

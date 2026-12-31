@@ -86,13 +86,26 @@ cd "$HOME/dotfiles"
 
 运行 `./install.sh dev nvim` 链接[配置](../dev/nvim/.config/nvim/init.lua)和[插件锁文件](../dev/nvim/.config/nvim/nvim-pack-lock.json)。本机使用 Neovim 0.13，首次启动时按提示允许内置 `vim.pack` 用 Git 下载缺失的插件。用 `:packupdate` 查看更新，在确认页执行 `:write` 应用或 `:quit` 取消。同步其他设备的锁文件后，用 `:packupdate ++lockfile` 对齐已安装版本。
 
-原生 LSP 只启用系统的 `/usr/bin/clangd`（Arch 软件包 `clang`）和 `/usr/bin/rust-analyzer`。C/C++ 项目可提供 `compile_commands.json`，Rust 项目通过 Cargo 定位工作区。文件和内容搜索使用 `fd` 与 `ripgrep`，Wayland 剪贴板使用 `wl-clipboard`。输入法切换需要 `fcitx5-remote`，保存 TeX 文件会调用个人插件 `nvimtex`，默认用 XeLaTeX 和 BibTeX 编译。
+Neovim 按文件类型启动[系统语言服务器](../dev/nvim/.config/nvim/lsp/)。五个服务器均由 pacman 管理，独立于 VS Code 及其扩展。
+
+| 文件类型 | 服务器 | Arch 软件包 |
+| --- | --- | --- |
+| C、C++ 等 | `clangd` | `clang` |
+| Rust | `rust-analyzer` | `rust-analyzer` |
+| LaTeX、Plain TeX | `digestif` | `texlive-binextra` |
+| JSON、JSONC | `vscode-json-language-server` | `vscode-json-languageserver` |
+| Python | `pyright-langserver` | `pyright` |
+
+C/C++ 项目可提供 `compile_commands.json`，Rust 项目通过 Cargo 定位工作区。Pyright 默认只诊断已打开的文件。文件和内容搜索使用 `fd` 与 `ripgrep`，Wayland 剪贴板使用 `wl-clipboard`。输入法切换需要 `fcitx5-remote`，保存 TeX 文件会调用个人插件 `nvimtex`，默认用 XeLaTeX 和 BibTeX 编译。
+
+[LSP 快捷键](../dev/nvim/.config/nvim/lua/config/lsp.lua)只在当前缓冲区有服务器支持对应操作时注册。例如，JSON 可用 `<Space>cf` 格式化，Digestif 和 Pyright 不提供此操作。`gl` 查看 Neovim 收集的诊断，无需 LSP。
 
 | 操作 | 按键 |
 | --- | --- |
 | 文件树、查找文件、全文搜索、搜索 TODO | `<Space>e`、`<Space><Space>`、`<Space>/`、`<Space>st` |
 | 定义、引用、悬浮文档、当前诊断 | `gd`、`gr`、`K`、`gl` |
 | 重命名、代码动作、手动格式化、切换 C/C++ 源文件与头文件 | `<Space>cr`、`<Space>ca`、`<Space>cf`、`<Space>ch` |
+| 文件符号、工作区符号、切换嵌入提示 | `<Space>ss`、`<Space>sS`、`<Space>uh` |
 
 保存时不自动格式化。个人片段放在 [snippets/](../dev/nvim/.config/nvim/snippets/) 下，由 Blink 读取并通过 `vim.snippet` 展开。
 
