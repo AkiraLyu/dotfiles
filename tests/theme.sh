@@ -4,9 +4,13 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export HOME=$tmp XDG_STATE_HOME=$tmp/state PATH="$tmp:$PATH"
+export HOME=$tmp XDG_STATE_HOME=$tmp/state XDG_CONFIG_HOME=$tmp/config PATH="$tmp:$PATH"
 mode=$XDG_STATE_HOME/theme/mode
 auto=${mode%/*}/auto
+mkdir -p "$XDG_CONFIG_HOME/darkly-theme" "$tmp/.local/libexec"
+cp "$root/de-wm/theme/.config/darkly-theme/wallpapers.toml" "$tmp/bindings"
+ln -s "$tmp/bindings" "$XDG_CONFIG_HOME/darkly-theme/wallpapers.toml"
+ln -s "$root/de-wm/theme/.local/libexec/darkly-wallpaper" "$tmp/.local/libexec/"
 
 # 用真实模板和 Kitty 配置核对聚焦、失焦两种状态的背景色和 Alpha。
 if command -v kitty >/dev/null && command -v noctalia >/dev/null; then
@@ -60,6 +64,11 @@ exec /usr/bin/date --date="$TEST_UTC UTC" "$@"
 DATE
 cat > "$tmp/systemctl" <<'SYSTEMCTL'
 #!/usr/bin/env bash
+if [[ $* == '--user --no-block restart darkly-wallpaper.service' ]]; then
+    cat "$XDG_STATE_HOME/theme/mode" >> "$HOME/requests"
+    [[ ! -e $HOME/wallpaper-fail ]]
+    exit
+fi
 [[ $* == '--user start darkly-auto.timer' && ! -e $HOME/timer-fail ]] || exit 1
 touch "$HOME/timer-started"
 SYSTEMCTL
@@ -91,6 +100,7 @@ darkly-theme --quiet --noctalia-started
 NOCTALIA_THEME_MODE=dark darkly-theme --from-noctalia
 NOCTALIA_THEME_MODE=light darkly-theme --from-noctalia
 [[ $(wc -l < "$tmp/writes") == 2 && $(wc -l < "$tmp/sends") == 1 ]]
+[[ $(cat "$tmp/requests") == $'light\ndark' ]]
 
 # 外壳回调、KDE 配色、无关写入与失败重试。
 echo light > "$tmp/shell"
@@ -109,6 +119,7 @@ touch "$tmp/fail"
 if darkly-theme light; then exit 1; fi
 [[ $(<"$tmp/shell") == dark ]]
 unlink "$tmp/fail"
+[[ $(cat "$tmp/requests") == $'light\ndark\nlight\ndark\ndark' ]]
 
 # 暗色进入自动模式时仍是夜间。重复回调与过期事件应保留自动模式。
 touch "$tmp/timer-fail"
@@ -125,6 +136,7 @@ NOCTALIA_THEME_MODE=dark darkly-theme --from-noctalia
 NOCTALIA_THEME_MODE=light darkly-theme --from-noctalia
 darkly-theme --from-timer
 [[ -f $auto && $(wc -l < "$tmp/writes") == "$before" ]]
+[[ $(wc -l < "$tmp/requests") == 5 ]]
 
 # 08 和 09 必须按十进制解释。检查每个边界以及外壳实际收到的颜色。
 check_time() {
@@ -140,6 +152,7 @@ check_time 20:01 dark
 check_time 00:00 dark
 check_time 07:59 dark
 TZ=Asia/Tokyo check_time 07:59 light
+[[ $(wc -l < "$tmp/requests") == 8 && $(tail -n 3 "$tmp/requests") == $'light\ndark\nlight' ]]
 
 # 重新登录和外壳重新启动时根据当时的本地时间恢复。
 darkly-theme apply
@@ -176,4 +189,69 @@ wait "$first"
 wait "$second"
 wait "$third"
 [[ ! -f $auto && $(<"$mode") == dark && $(<"$tmp/shell") == dark ]]
+touch "$tmp/wallpaper-fail"
+darkly-theme light
+[[ $(<"$mode") == light && $(<"$tmp/shell") == light ]]
 echo '亮暗同步与自动模式测试通过。'
+
+# 通过真实入口调用壁纸助手，所有查询和写入都指向隔离的 Waywallen。
+mkdir -p "$tmp/Pictures/Wallpapers"
+touch "$tmp/Pictures/Wallpapers/"{Daytime,Midnight}-Onigiri.png "$tmp/Other image.png"
+cat > "$tmp/qdbus6" <<'DBUS'
+#!/usr/bin/env bash
+[[ $3 == org.waywallen.waywallen.Daemon1.CurrentWallpaperId ]] || exit 1
+echo 42
+DBUS
+cat > "$tmp/waywallen-switch" <<'SWITCH'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == --json && $2 == --timeout ]]
+shift 3
+case "$1 $2" in
+    'display list')
+        if [[ -e $HOME/offline ]]; then exit 3; fi
+        if [[ -e $HOME/pending ]]; then
+            unlink "$HOME/pending"
+            echo '{"displays":[]}'
+        else
+            echo '{"displays":[{"id":"1"}]}'
+        fi ;;
+    'wallpaper get')
+        [[ $3 == 42 ]]
+        printf '{"wallpaper":{"id":"42","name":"Other","resource":"%s/Other image.png","external_id":"%s"}}\n' "$HOME" "${EXTERNAL_ID:-}" ;;
+    'playlist status')
+        printf '{"displays":[{"display_id":"1","playlist_id":"%s"}]}\n' "${ACTIVE_ID:-0}" ;;
+    'wallpaper apply'|'playlist activate')
+        printf '%s\n' "$@" >> "$HOME/applied"
+        echo '{}' ;;
+    *) exit 1 ;;
+esac
+SWITCH
+chmod +x "$tmp"/{qdbus6,waywallen-switch}
+touch "$tmp/pending"
+darkly-theme wallpaper apply --wait
+echo dark > "$mode"
+darkly-theme wallpaper apply
+[[ $(grep -c -- '--file' "$tmp/applied") == 2 ]]
+[[ $(sed -n '4p' "$tmp/applied") == "$tmp/Pictures/Wallpapers/Daytime-Onigiri.png" ]]
+[[ $(tail -1 "$tmp/applied") == "$tmp/Pictures/Wallpapers/Midnight-Onigiri.png" ]]
+darkly-theme wallpaper save dark
+[[ -L $XDG_CONFIG_HOME/darkly-theme/wallpapers.toml ]]
+[[ $(darkly-theme wallpaper status) == *Daytime-Onigiri.png*Other\ image.png*Other*42* ]]
+darkly-theme wallpaper apply
+[[ $(tail -1 "$tmp/applied") == "$tmp/Other image.png" ]]
+EXTERNAL_ID=123 darkly-theme wallpaper save dark
+darkly-theme wallpaper apply
+[[ $(tail -2 "$tmp/applied") == $'--external-id\n123' ]]
+printf '[dark]\ntype = "playlist"\nvalue = 7\n' > "$tmp/bindings"
+: > "$tmp/applied"
+darkly-theme wallpaper apply
+ACTIVE_ID=7 darkly-theme wallpaper apply
+[[ $(cat "$tmp/applied") == $'playlist\nactivate\n7' ]]
+touch "$tmp/offline"
+if darkly-theme wallpaper apply 2>/dev/null; then exit 1; fi
+unlink "$tmp/offline"
+printf '[dark]\ntype = "file"\nvalue = "~/missing.png"\n' > "$tmp/bindings"
+if darkly-theme wallpaper apply 2>/dev/null; then exit 1; fi
+[[ $(cat "$tmp/applied") == $'playlist\nactivate\n7' ]]
+echo 'Waywallen 壁纸绑定与恢复测试通过。'

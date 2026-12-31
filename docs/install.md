@@ -107,6 +107,8 @@ cd "$HOME/dotfiles"
 
 安装后可运行 `darkly-theme auto`，按系统本地时间在 08:00 切换为亮色，在 20:00 切换为暗色。这个命令会立即应用当前时段的配色并启动 `darkly-auto.timer`。下次图形登录时，`theme-sync.service` 会恢复所选模式并启动定时器。
 
+[明暗壁纸](desktop.md#明暗壁纸)需要 Python 3.11 或更高版本、`waywallen-switch` 和运行中的 [`waywallen.service`](../user/systemd/.config/systemd/user/waywallen.service)。本机使用的 `waywallen-bin 0.7.2` 已包含该命令。查询和保存当前壁纸需要 `qdbus6`，保存配置还需要 `python-tomlkit`。将 `~/Pictures/Wallpapers/` 加入 Waywallen 资源库，确认两张 Onigiri 图片已入库后，运行 `darkly-theme wallpaper apply` 即可恢复当前壁纸。仓库只保存绑定配置，图片由本机提供。
+
 [恢复脚本](../scripts/theme.sh) 设置 KDE 和 GTK 的图标、光标、GTK 样式、Noctalia Desktop 标签与 Fcitx5 候选窗。脚本从 `/usr/share/kde-config/` 读取 Darkly 透明度和 Better Blur DX 参数，仅补全缺失的键。既有的模糊插件选择优先。若缺少主题文件，脚本使用 Git 获取固定版本的 [Darkly GTK](https://github.com/wrymt/darkly-gtk/tree/36d24ba0fed2b5274cfe28100a3104465fb69516) 和 [Win11 输入法主题](https://github.com/AkiraLyu/fcitx5-win11-themes/tree/5e83e2200918c746ed14ac24b5cd4c45b4e996ec)，用 `sassc` 和软件包中的 `darklyrc` 生成 GTK 样式，只补充缺失的资源。已有 GTK 样式表及 Noctalia 的个人配置保留原样。图形会话已启动时，脚本会重载运行中的 Noctalia 和 Fcitx5 经典界面，再启动 `theme-sync.service`。
 
 [应用配置脚本](../scripts/theme-config.py) 在修改 Fcitx5 和 Plasma 面板设置之前，将原文件备份到 `~/.local/state/theme/backups/`。Plasma 运行期间会跳过面板修改，以免和 `plasmashell` 同时写入布局文件。已有固定白底的 Panel Colorizer 实例可在 Niri 或 Umbriel 中运行 `./install.sh theme` 改用系统背景色。新面板的外观预设见[明暗主题](desktop.md#明暗主题)。

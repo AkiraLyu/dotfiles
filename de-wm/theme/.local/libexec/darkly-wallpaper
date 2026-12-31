@@ -1,0 +1,159 @@
+#!/usr/bin/python3
+"""按 Darkly 保存的实际配色选择 Waywallen 壁纸。"""
+
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+
+HOME = Path.home()
+CONFIG = Path(os.getenv("XDG_CONFIG_HOME") or HOME / ".config") / "darkly-theme/wallpapers.toml"
+STATE = Path(os.getenv("XDG_STATE_HOME") or HOME / ".local/state") / "theme"
+MODES = ("light", "dark")
+
+
+def switch(*args, timeout=10):
+    exe = shutil.which("waywallen-switch")
+    env = os.environ.copy()
+    if not exe:
+        # waywallen-bin 只把守护进程链接到 /usr/bin。
+        root = Path("/opt/waywallen-bin/usr")
+        exe = root / "bin/waywallen-switch"
+        env["LD_LIBRARY_PATH"] = str(root / "lib") + (
+            ":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""
+        )
+    output = subprocess.check_output(
+        [exe, "--json", "--timeout", str(timeout), *args],
+        env=env, timeout=timeout + 1, stderr=subprocess.PIPE, text=True,
+    )
+    return json.loads(output)
+
+
+def current():
+    bus = "org.waywallen.waywallen.Daemon"
+    item_id = subprocess.check_output(
+        ["qdbus6", bus, "/org/waywallen/waywallen/Daemon", bus + "1.CurrentWallpaperId"],
+        timeout=3, stderr=subprocess.PIPE, text=True,
+    ).strip()
+    if not item_id:
+        raise ValueError("Waywallen 没有当前壁纸")
+    return switch("wallpaper", "get", item_id)["wallpaper"]
+
+
+def save(mode, item):
+    # 只在保存时需要 tomlkit。写入链接目标，保留 Stow 链接、注释和另一种模式。
+    import tomlkit
+
+    if item["external_id"]:
+        kind, value = "external-id", item["external_id"]
+    else:
+        path = Path(item["resource"])
+        if not path.is_absolute() or not path.exists():
+            raise ValueError("当前壁纸缺少可用的文件路径和外部 ID")
+        kind = "file"
+        value = str(Path("~") / path.relative_to(HOME) if path.is_relative_to(HOME) else path)
+    target = CONFIG.resolve()
+    original = target.read_text() if target.exists() else ""
+    config = tomlkit.parse(original)
+    if mode not in config:
+        config[mode] = tomlkit.table()
+    config[mode]["type"] = kind
+    config[mode]["value"] = value
+    output = tomlkit.dumps(config)
+    if output != original:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+            tmp = Path(directory) / target.name
+            tmp.write_text(output)
+            if target.exists():
+                shutil.copymode(target, tmp)
+            os.replace(tmp, target)
+    print(f"已保存 {mode} 壁纸 {value}")
+
+
+def displays(wait):
+    # 登录时守护进程可能已启动，但显示器仍在注册。只重试只读请求。
+    deadline = time.monotonic() + (10 if wait else 0)
+    while True:
+        try:
+            entries = switch("display", "list", timeout=2)["displays"]
+            if entries:
+                return {entry["id"] for entry in entries}
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if time.monotonic() >= deadline:
+                raise
+        if time.monotonic() >= deadline:
+            raise ValueError("Waywallen 尚无可用显示器")
+        time.sleep(0.5)
+
+
+def apply(binding, targets):
+    kind, value = binding["type"], binding["value"]
+    if kind == "playlist":
+        if type(value) is not int or value <= 0:
+            raise ValueError("播放列表 ID 必须为正整数")
+        active = switch("playlist", "status")["displays"]
+        matching = {d["display_id"] for d in active if d["playlist_id"] == str(value)}
+        if targets <= matching:
+            print(f"已保留播放列表 {value} 的进度")
+            return
+        switch("playlist", "activate", str(value))
+    elif kind == "file":
+        path = Path(value).expanduser()
+        if not path.is_absolute() or not path.exists():
+            raise ValueError(f"壁纸路径无效 {path}")
+        switch("wallpaper", "apply", "--file", str(path))
+    elif kind == "external-id" and isinstance(value, str) and value:
+        switch("wallpaper", "apply", "--external-id", value)
+    else:
+        raise ValueError(f"无效的壁纸配置 {binding}")
+    print(f"已应用 {kind} {value}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("save", help="保存当前壁纸").add_argument("mode", choices=MODES)
+    commands.add_parser("status", help="查看亮暗绑定和当前壁纸")
+    commands.add_parser("apply", help="恢复当前配色的壁纸").add_argument(
+        "--wait", action="store_true", help="等待 Waywallen 注册显示器"
+    )
+    args = parser.parse_args()
+    targets = displays(args.wait) if args.action == "apply" else None
+    STATE.mkdir(parents=True, exist_ok=True)
+    with (STATE / "wallpaper.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.action == "save":
+            save(args.mode, current())
+            return
+        config = tomllib.loads(CONFIG.read_text())
+        mode_file = STATE / "mode"
+        mode = mode_file.read_text().strip() if mode_file.exists() else "light"
+        if mode not in MODES:
+            raise ValueError(f"无效的主题模式 {mode}")
+        if args.action == "apply":
+            apply(config[mode], targets)
+            return
+        print(f"当前配色为 {mode}")
+        for key in MODES:
+            if key in config:
+                print(f"{key}  {config[key]['type']}  {config[key]['value']}")
+        item = current()
+        print(f"Waywallen 当前壁纸为 {item['name']}（ID {item['id']}）")
+        for entry in switch("playlist", "status")["displays"]:
+            print(f"显示器 {entry['display_id']} 正在使用播放列表 {entry['playlist_id']}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, TypeError, KeyError, ImportError, subprocess.SubprocessError) as exc:
+        detail = exc.stderr.strip() if isinstance(exc, subprocess.CalledProcessError) and exc.stderr else exc
+        sys.exit(f"Darkly 壁纸同步失败，{detail}")

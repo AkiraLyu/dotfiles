@@ -39,7 +39,7 @@ darkly-theme light    # 固定亮色 LayanLight
 darkly-theme dark     # 固定暗色 Layan
 darkly-theme auto     # 按本地时间选择配色
 darkly-theme toggle   # 亮色 → 暗色 → 自动 → 亮色
-darkly-theme apply    # 重新应用所选模式并刷新外壳模板
+darkly-theme apply    # 重新应用所选模式、外壳模板和壁纸
 darkly-theme status   # 核对所选模式、实际配色、KDE、GTK 和 Noctalia
 ```
 
@@ -73,6 +73,31 @@ systemctl --user list-timers darkly-auto.timer
 ```
 
 `theme-sync.service` 和 `darkly-auto.service` 是一次性服务，正常执行后显示为 `inactive`。`darkly-kde.path` 和 `darkly-auto.timer` 在图形会话中保持 `active`。仓库根目录的 `./tests/theme.sh` 用隔离状态检查时段边界、时区变化、登录恢复、并发切换、外壳缺席和重复回调。
+
+### 明暗壁纸
+
+Darkly 根据实际配色切换 Waywallen 壁纸。亮色使用 `~/Pictures/Wallpapers/Daytime-Onigiri.png`，暗色使用 `~/Pictures/Wallpapers/Midnight-Onigiri.png`。手动在 Waywallen 中更换壁纸后，只要实际配色保持不变，进入或退出自动模式都会保留手选壁纸。下次明暗变化、图形登录或执行 `darkly-theme apply` 时，Darkly 会恢复[壁纸配置](../de-wm/theme/.config/darkly-theme/wallpapers.toml)中对应的选择。
+
+在 Waywallen 中选好壁纸后，可用 `save` 将当前单张壁纸绑定到指定模式。该命令会沿 Stow 链接更新仓库中的 `wallpapers.toml`，保留另一种模式的配置。Fish 中可用 `theme` 代替 `darkly-theme`。
+
+```bash
+darkly-theme wallpaper save light
+darkly-theme wallpaper save dark
+darkly-theme wallpaper apply    # 只恢复当前配色的壁纸
+darkly-theme wallpaper status   # 查看两种绑定、当前壁纸和活动播放列表
+```
+
+`~/.config/darkly-theme/wallpapers.toml` 中的 `[light]` 和 `[dark]` 可分别使用以下设置。所有活动显示器共用同一项选择。
+
+| `type` | `value` | 适用资源 |
+| --- | --- | --- |
+| `"file"` | 绝对路径或以 `~/` 开头的路径字符串 | 已入库的本地壁纸 |
+| `"external-id"` | 外部资源 ID 字符串 | 带来源 ID 的壁纸，如 Steam 创意工坊资源 |
+| `"playlist"` | 正整数 | Waywallen 中已创建的播放列表 |
+
+使用播放列表时，可运行 `waywallen-switch playlist list` 查询 ID。`waywallen-bin` 用户可运行 `LD_LIBRARY_PATH=/opt/waywallen-bin/usr/lib /opt/waywallen-bin/usr/bin/waywallen-switch playlist list`。当所有活动显示器都在使用目标列表时，Darkly 会保留播放进度。切换为单张壁纸时，Waywallen 会停止对应的播放列表。
+
+配色应用成功后，Darkly 在后台启动 [`darkly-wallpaper.service`](../de-wm/theme/.config/systemd/user/darkly-wallpaper.service)。[壁纸脚本](../de-wm/theme/.local/libexec/darkly-wallpaper)在登录时等待 Waywallen 注册显示器，约 10 秒后停止重试。壁纸同步失败时，桌面配色继续生效。可运行 `journalctl --user -u darkly-wallpaper.service -b` 查看原因，修复后用 `darkly-theme wallpaper apply` 重试。
 
 ### 应用补丁
 

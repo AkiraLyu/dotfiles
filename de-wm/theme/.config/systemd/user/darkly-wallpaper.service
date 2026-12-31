@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply the Darkly wallpaper to Waywallen
+PartOf=personal-graphical.target
+After=theme-sync.service waywallen.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/libexec/darkly-wallpaper apply --wait
+TimeoutStartSec=30

@@ -1,0 +1,7 @@
+[light]
+type = "file"
+value = "~/Pictures/Wallpapers/Daytime-Onigiri.png"
+
+[dark]
+type = "file"
+value = "~/Pictures/Wallpapers/Midnight-Onigiri.png"

@@ -3,6 +3,7 @@
 set -euo pipefail
 backend=/usr/bin/darkly-theme
 state=${XDG_STATE_HOME:-$HOME/.local/state}/theme
+wallpapers=${XDG_CONFIG_HOME:-$HOME/.config}/darkly-theme/wallpapers.toml
 quiet=false
 if [[ ${1:-} == --quiet ]]; then
     shift
@@ -31,11 +32,16 @@ shell_mode() {
 
 usage() {
     echo '用法：darkly-theme [--quiet] light|dark|auto|toggle|apply|status'
+    echo '      darkly-theme wallpaper {save light|save dark|apply|status}'
     echo 'auto 按本地时间每天 08:00 切换为亮色，20:00 切换为暗色。'
     echo 'toggle 按亮色、暗色、自动的顺序循环。apply 重新应用当前选择。'
 }
 
 action=${1:-status}
+if [[ $action == wallpaper ]]; then
+    shift
+    exec "$HOME/.local/libexec/darkly-wallpaper" "$@"
+fi
 if (($# > 1)); then usage >&2; exit 1; fi
 case "$action" in
     -h|--help) usage; exit 0 ;;
@@ -110,7 +116,9 @@ sync_theme() {
         *) echo '无效的主题状态，请重新选择 light、dark 或 auto。' >&2; return 1 ;;
     esac
 
+    local changed=true
     if [[ -f $state/mode && $mode == "$(saved_mode)" ]]; then
+        changed=false
         case $action in
             --from-timer) return 0 ;;
             --noctalia-started) sync_shell "$mode"; return ;;
@@ -123,6 +131,10 @@ sync_theme() {
         touch "$state/auto"
     elif [[ $selection != auto && -f $state/auto ]]; then
         unlink "$state/auto"
+    fi
+    # 同色切换保留手选壁纸。独立服务读取最新模式，避免登录等待和连续切换阻塞配色。
+    if [[ -f $wallpapers ]] && { $changed || [[ $action == apply ]]; }; then
+        systemctl --user --no-block restart darkly-wallpaper.service || :
     fi
     # Kitty 收到 SIGUSR1 后重新执行 dynamic.fish，保留会话专用模糊设置。
     pkill -USR1 -u "$UID" -x kitty || :
