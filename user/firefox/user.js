@@ -24,3 +24,4 @@ user_pref("browser.sessionstore.interval", 60000);
 user_pref("browser.cache.disk.enable", false);
 user_pref("browser.cache.memory.enable", true);
 user_pref("browser.cache.memory.capacity", 524288);
+user_pref("dom.security.permissionsPolicy.webidl.enabled", true);
