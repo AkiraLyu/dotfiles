@@ -89,7 +89,7 @@ stow_configs() {
     check_share_sources "$group" "$@"
     local options=(
         --dir "$repo_dir/$group" --target "$target" --no-folding --restow
-        '--ignore=(^|/)(fish_history|fish_variables|lazy-lock\.json|__pycache__)(/.*)?'
+        '--ignore=(^|/)(fish_history|fish_variables|__pycache__)(/.*)?'
         '--ignore=(^|/)\.config/fish/conf\.d/chromium\.fish'
     )
     if $check_only; then options+=(--simulate); fi

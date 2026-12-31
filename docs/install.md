@@ -82,6 +82,20 @@ cd "$HOME/dotfiles"
 ./install.sh dev git nvim
 ```
 
+### Neovim
+
+运行 `./install.sh dev nvim` 链接[配置](../dev/nvim/.config/nvim/init.lua)和[插件锁文件](../dev/nvim/.config/nvim/nvim-pack-lock.json)。本机使用 Neovim 0.13，首次启动时按提示允许内置 `vim.pack` 用 Git 下载缺失的插件。用 `:packupdate` 查看更新，在确认页执行 `:write` 应用或 `:quit` 取消。同步其他设备的锁文件后，用 `:packupdate ++lockfile` 对齐已安装版本。
+
+原生 LSP 只启用系统的 `/usr/bin/clangd`（Arch 软件包 `clang`）和 `/usr/bin/rust-analyzer`。C/C++ 项目可提供 `compile_commands.json`，Rust 项目通过 Cargo 定位工作区。文件和内容搜索使用 `fd` 与 `ripgrep`，Wayland 剪贴板使用 `wl-clipboard`。输入法切换需要 `fcitx5-remote`，保存 TeX 文件会调用个人插件 `nvimtex`，默认用 XeLaTeX 和 BibTeX 编译。
+
+| 操作 | 按键 |
+| --- | --- |
+| 文件树、查找文件、全文搜索、搜索 TODO | `<Space>e`、`<Space><Space>`、`<Space>/`、`<Space>st` |
+| 定义、引用、悬浮文档、当前诊断 | `gd`、`gr`、`K`、`gl` |
+| 重命名、代码动作、手动格式化、切换 C/C++ 源文件与头文件 | `<Space>cr`、`<Space>ca`、`<Space>cf`、`<Space>ch` |
+
+保存时不自动格式化。个人片段放在 [snippets/](../dev/nvim/.config/nvim/snippets/) 下，由 Blink 读取并通过 `vim.snippet` 展开。
+
 ### 共享外观
 
 `./install.sh de-wm kde`、`./install.sh de-wm niri` 和 `./install.sh de-wm umbriel` 都会链接 [共享配置](../de-wm/theme/) 并重读用户服务。日常切换需要 `kde-config` 提供的 `/usr/bin/darkly-theme`，登录恢复还需要 [用户服务](../user/systemd/) 中的 `personal-graphical.target`。已安装这些软件包的设备可在当前用户的图形会话中单独恢复外观。
@@ -207,7 +221,7 @@ systemctl --user status carillon.service
 
 仓库中所有基于 GNU Stow 的部署步骤均传入 `--no-folding --restow` 参数。该模式保留家目录中的各级真实目录，只为具体配置文件创建指向仓库的相对符号链接，并在重新部署时将已有的 Stow 目录链接展开为真实目录；遇到未受 Stow 管理的符号链接或内容不同的普通文件时，Stow 会将其视作冲突并中止操作，以确保本地已有文件安全。
 
-为了保证应用在 `~/.local/share/` 下生成的启动器、图标缓存和运行数据留在本地家目录，源包中的 `.local/` 与 `.local/share/` 必须是真实目录，且 `.local/share/` 内部的源符号链接只允许指向普通文件。安装脚本在正式执行或模拟 Stow 部署前都会通过 `check_share_sources` 校验这一条件，防止源包中的目录符号链接绕过 `--no-folding` 规则。此外，Fish 历史记录、通用变量、私密凭据与 Neovim 的 `lazy-lock.json` 已在脚本的 `--ignore` 参数与 `.stow-local-ignore` 中排除，由各程序在家目录中独立维护。
+为了保证应用在 `~/.local/share/` 下生成的启动器、图标缓存和运行数据留在本地家目录，源包中的 `.local/` 与 `.local/share/` 必须是真实目录，且 `.local/share/` 内部的源符号链接只允许指向普通文件。安装脚本在正式执行或模拟 Stow 部署前都会通过 `check_share_sources` 校验这一条件，防止源包中的目录符号链接绕过 `--no-folding` 规则。此外，Fish 历史记录、通用变量和私密凭据已在脚本的 `--ignore` 参数与 `.stow-local-ignore` 中排除，由各程序在家目录中独立维护。
 
 ## 检查模式
 

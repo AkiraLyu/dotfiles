@@ -13,7 +13,4 @@
 
 __pycache__/
 
-# lazy.nvim 的锁文件由插件管理器自行生成和更新。
-/dev/nvim/.config/nvim/lazy-lock.json
-
 /private/

@@ -1,57 +1,46 @@
-local M = {}
-local state = os.getenv("XDG_STATE_HOME")
-if not state or state == "" then
-  state = vim.fn.expand("~/.local/state")
-end
-local directory = state .. "/theme"
+require("tokyonight").setup({ style = "moon" })
+require("vscode").setup({
+  style = "light",
+  transparent = true,
+  italic_comments = true,
+  underline_links = true,
+  terminal_colors = true,
+  color_overrides = { vscLineNumber = "#000000" },
+  group_overrides = { Cursor = { fg = "#000080", bg = "#b5cea8", bold = true } },
+})
 
-function M.mode()
-  local file = io.open(directory .. "/mode", "r")
-  if file then
-    local mode = file:read("*l")
-    file:close()
-    if mode == "light" or mode == "dark" then
-      return mode
-    end
+local dir = vim.fs.joinpath(vim.fs.dirname(vim.fn.stdpath("state")), "theme")
+local function refresh()
+  local path = dir .. "/mode"
+  local mode = vim.fn.filereadable(path) == 1 and vim.fn.readfile(path, "", 1)[1] or nil
+  if mode ~= "light" and mode ~= "dark" then
+    mode = vim.env.TERTHEME == "dark" and "dark" or "light"
   end
-  -- 远程环境和首次执行 theme apply 之前沿用终端的偏好。
-  return os.getenv("TERTHEME") == "dark" and "dark" or "light"
-end
-
-local function apply(mode)
+  if mode == vim.g.appearance_mode then
+    return
+  end
   vim.o.background = mode
   vim.cmd.colorscheme(mode == "dark" and "tokyonight-moon" or "vscode")
   vim.g.appearance_mode = mode
 end
 
-function M.setup()
-  apply(M.mode())
-  local function refresh()
-    local mode = M.mode()
-    if mode ~= vim.g.appearance_mode then
-      apply(mode)
-    end
-  end
-
-  local group = vim.api.nvim_create_augroup("DarklyTheme", { clear = true })
-  vim.api.nvim_create_autocmd("FocusGained", { group = group, callback = refresh })
-  -- 监视目录以兼容原子替换。没有本地主题目录时只在重新获得焦点时检查。
-  if M.watcher or vim.fn.isdirectory(directory) == 0 then
-    return
-  end
+refresh()
+local group = vim.api.nvim_create_augroup("DarklyTheme", { clear = true })
+vim.api.nvim_create_autocmd("FocusGained", { group = group, callback = refresh })
+-- 监视目录，兼容主题脚本原子替换 mode 文件。
+if vim.fn.isdirectory(dir) == 1 then
   local watcher = vim.uv.new_fs_event()
   if watcher then
-    local started = watcher:start(directory, {}, function(err, name)
+    watcher:start(dir, {}, function(err, name)
       if not err and name == "mode" then
         vim.schedule(refresh)
       end
     end)
-    if started then
-      M.watcher = watcher
-    else
-      watcher:close()
-    end
+    vim.api.nvim_create_autocmd("VimLeavePre", {
+      group = group,
+      callback = function()
+        watcher:close()
+      end,
+    })
   end
 end
-
-return M

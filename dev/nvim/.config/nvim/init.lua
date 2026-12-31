@@ -1,18 +1,11 @@
-vim.g.appearance_mode = require("config.appearance").mode()
-vim.o.background = vim.g.appearance_mode
+vim.g.mapleader = " "
+vim.g.maplocalleader = "\\"
 
-if vim.g.vscode then
-  require("vsconfig.autocmds")
-  require("vsconfig.options")
-  vim.o.stl = ""
-else
-  -- bootstrap lazy.nvim, LazyVim and your plugins
-  require("config.lazy")
-  vim.o.tabstop = 4
-  vim.bo.tabstop = 4
-  vim.o.softtabstop = 4
-  vim.o.shiftround = true
-  vim.o.shiftwidth = 4
-  -- vim.o.background = "light"
-  --vim.o.updatetime = 6000 require("config.template")
+require("config.options")
+require("config.lsp")
+
+local ok, err = pcall(require, "config.plugins")
+if not ok then
+  vim.notify("插件初始化失败，原生 LSP 仍可使用\n" .. err, vim.log.levels.ERROR)
 end
+require("config.keymaps")
