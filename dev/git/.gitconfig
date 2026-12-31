@@ -19,3 +19,5 @@
 	helper = /usr/lib/git-core/git-credential-libsecret
 [commit]
 	gpgsign = true
+[tag]
+	gpgSign = true
